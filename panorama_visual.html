@@ -1,0 +1,3314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>360° 场景布置工具</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, sans-serif; background: #0a0a0a; overflow: hidden; }
+        .container { width: 100vw; height: 100vh; position: relative; }
+        #panorama { width: 100%; height: 100%; }
+
+        .top-bar { position: absolute; top: 20px; left: 20px; z-index: 1000; display: flex; gap: 10px; }
+        .btn { padding: 10px 20px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 14px; }
+        .mode-btn { background: rgba(255,255,255,0.15); }
+        .mode-btn.active { background: linear-gradient(135deg, #3a86ff, #5f5fff); }
+        .url-input {
+            width: min(34vw, 360px);
+            padding: 10px 14px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.16);
+            background: rgba(0,0,0,0.48);
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+        .url-input::placeholder { color: rgba(255,255,255,0.52); }
+        .url-input:focus { border-color: rgba(96,165,250,0.9); }
+        .upscale-btn { background: linear-gradient(135deg, #00b4d8, #0077b6); }
+        .pano-btn { background: linear-gradient(135deg, #5f6cff, #7a42f4); }
+        .upscale-panel {
+            position: absolute; left: 20px; top: 78px; z-index: 2500;
+            width: min(92vw, 440px); max-height: min(82vh, 740px);
+            overflow: auto;
+            background: rgba(10,12,16,0.94);
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 14px;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+            padding: 14px;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+        .upscale-panel.active { display: block; }
+        .pano-panel {
+            position: absolute; left: 20px; top: 78px; z-index: 2500;
+            width: min(92vw, 520px); max-height: min(82vh, 740px);
+            overflow: auto;
+            background: rgba(10,12,16,0.94);
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 14px;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+            padding: 14px;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+        .pano-panel.active { display: block; }
+        .pano-title {
+            font-size: 15px; font-weight: 700; margin-bottom: 10px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .pano-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 70px; height: 22px; padding: 0 8px;
+            border-radius: 999px; font-size: 11px; font-weight: 700;
+            background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.86);
+        }
+        .pano-badge.running { background: rgba(95,149,255,0.28); color: #bdd6ff; }
+        .pano-badge.success { background: rgba(60,201,124,0.26); color: #bdf3d2; }
+        .pano-badge.error { background: rgba(255,84,84,0.24); color: #ffb3b3; }
+        .pano-grid { display: grid; gap: 8px; }
+        .pano-grid label { font-size: 12px; color: rgba(255,255,255,0.72); }
+        .pano-input, .pano-status {
+            width: 100%;
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 10px;
+            background: rgba(255,255,255,0.06);
+            color: #fff;
+            font-size: 13px;
+            padding: 8px 10px;
+        }
+        .pano-status { min-height: 46px; line-height: 1.55; }
+        .pano-status.error { color: #ff9696; }
+        .pano-status.ok { color: #8ef0b4; }
+        .pano-row { display: flex; gap: 8px; align-items: center; }
+        .pano-row .btn { padding: 8px 12px; border-radius: 10px; font-size: 12px; }
+        .pano-row .btn.secondary { background: rgba(255,255,255,0.12); }
+        .pano-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .pano-upload {
+            display: none;
+            border: 1px dashed rgba(255,255,255,0.22);
+            border-radius: 10px;
+            padding: 10px;
+            background: rgba(255,255,255,0.04);
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .pano-upload.active { display: flex; }
+        .pano-upload-name {
+            font-size: 12px;
+            color: rgba(255,255,255,0.82);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 65%;
+        }
+        .pano-preview {
+            width: 100%;
+            max-height: 180px;
+            border-radius: 10px;
+            object-fit: contain;
+            border: 1px solid rgba(255,255,255,0.14);
+            background: rgba(0,0,0,0.3);
+            display: none;
+        }
+        .pano-preview.show { display: block; }
+        .pano-result-wrap {
+            position: relative;
+        }
+        .pano-result-wrap .pano-preview {
+            margin: 0;
+        }
+        .pano-result-actions {
+            position: absolute;
+            right: 8px;
+            bottom: 8px;
+            display: none;
+            gap: 8px;
+            z-index: 2;
+        }
+        .pano-result-wrap.has-image .pano-result-actions {
+            display: flex;
+        }
+        .pano-result-actions .btn {
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            background: rgba(15,18,26,0.78);
+            border: 1px solid rgba(255,255,255,0.18);
+        }
+        .pano-result-actions .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .pano-debug {
+            display: none;
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 10px;
+            background: rgba(0,0,0,0.35);
+            padding: 8px;
+            font-size: 12px;
+            line-height: 1.45;
+            color: rgba(220,228,238,0.96);
+            max-height: 220px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .pano-debug.show { display: block; }
+        .pano-picker {
+            position: absolute;
+            inset: 0;
+            z-index: 3300;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(4,6,10,0.82);
+            backdrop-filter: blur(3px);
+            padding: 16px;
+        }
+        .pano-picker.show { display: flex; }
+        .pano-picker-card {
+            width: min(92vw, 980px);
+            max-height: 84vh;
+            overflow: auto;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.18);
+            background: rgba(10,12,16,0.96);
+            box-shadow: 0 20px 46px rgba(0,0,0,0.42);
+            padding: 12px;
+            color: #fff;
+        }
+        .pano-picker-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .pano-picker-grid {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        }
+        .pano-pick-item {
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            padding: 8px;
+            background: rgba(255,255,255,0.04);
+            display: grid;
+            gap: 8px;
+        }
+        .pano-pick-item img {
+            width: 100%;
+            height: 110px;
+            border-radius: 8px;
+            object-fit: cover;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .upscale-title {
+            font-size: 15px; font-weight: 700; margin-bottom: 10px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .upscale-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 70px; height: 22px; padding: 0 8px;
+            border-radius: 999px; font-size: 11px; font-weight: 700;
+            background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.86);
+        }
+        .upscale-badge.waiting { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.86); }
+        .upscale-badge.running { background: rgba(95,149,255,0.28); color: #bdd6ff; }
+        .upscale-badge.success { background: rgba(60,201,124,0.26); color: #bdf3d2; }
+        .upscale-badge.error { background: rgba(255,84,84,0.24); color: #ffb3b3; }
+        .upscale-grid { display: grid; gap: 8px; }
+        .upscale-grid label { font-size: 12px; color: rgba(255,255,255,0.72); }
+        .upscale-input, .upscale-select, .upscale-status {
+            width: 100%;
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 10px;
+            background: rgba(255,255,255,0.06);
+            color: #fff;
+            font-size: 13px;
+            padding: 8px 10px;
+        }
+        .upscale-status { min-height: 44px; line-height: 1.55; }
+        .upscale-status.error { color: #ff9696; }
+        .upscale-status.ok { color: #8ef0b4; }
+        .upscale-row { display: flex; gap: 8px; }
+        .upscale-row .btn { padding: 8px 12px; border-radius: 10px; font-size: 12px; }
+        .upscale-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .upscale-row .btn.secondary { background: rgba(255,255,255,0.12); }
+        .upscale-block { display: none; }
+        .upscale-block.active { display: grid; gap: 8px; }
+        .source-switch .btn { flex: 1; }
+        .source-switch .btn.active { background: linear-gradient(135deg, #3a86ff, #5f5fff); }
+        .upload-box {
+            border: 1px dashed rgba(255,255,255,0.22);
+            border-radius: 10px;
+            padding: 10px;
+            display: none;
+            gap: 8px;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(255,255,255,0.04);
+        }
+        .upload-box.active { display: flex; }
+        .upload-name {
+            font-size: 12px;
+            color: rgba(255,255,255,0.82);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 65%;
+        }
+        .upscale-progress {
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.12);
+            overflow: hidden;
+        }
+        .upscale-progress-fill {
+            width: 0%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #46a0ff, #67e0ff);
+            transition: width 0.35s ease;
+        }
+
+        .compare-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 3200;
+            display: none;
+            background: rgba(3,5,10,0.86);
+            backdrop-filter: blur(4px);
+            padding: 16px;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .compare-overlay.active { display: flex; }
+        .compare-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            color: #fff;
+            font-weight: 600;
+        }
+        .compare-toolbar .upscale-row { width: auto; }
+        .compare-toolbar .btn { padding: 8px 12px; border-radius: 10px; font-size: 12px; }
+        .compare-stage {
+            position: relative;
+            width: 100%;
+            height: calc(100vh - 140px);
+            border-radius: 12px;
+            overflow: hidden;
+            background: #0a0c10;
+            border: 1px solid rgba(255,255,255,0.18);
+        }
+        .compare-stage img {
+            position: absolute; inset: 0;
+            width: 100%; height: 100%;
+            object-fit: contain;
+        }
+        .compare-after {
+            clip-path: inset(0 50% 0 0);
+            -webkit-clip-path: inset(0 50% 0 0);
+        }
+        .compare-divider {
+            position: absolute;
+            top: 0; bottom: 0; left: 50%;
+            width: 2px;
+            background: rgba(255,255,255,0.95);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+            transform: translateX(-1px);
+            pointer-events: none;
+        }
+        .compare-slider { width: 100%; }
+        .compare-link { color: #9cd6ff; font-size: 12px; text-decoration: none; }
+        .compare-link:hover { text-decoration: underline; }
+        .compare-bottom {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .toolbar { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,0.9); border-radius: 16px; padding: 15px 10px; z-index: 1000; display: flex; flex-direction: column; gap: 12px; }
+        .tool-btn { width: 50px; height: 50px; border: none; border-radius: 12px; background: rgba(255,255,255,0.1); font-size: 24px; cursor: pointer; }
+        .tool-btn.active { background: linear-gradient(135deg, #667eea, #764ba2); }
+        #cursorProp { position: fixed; pointer-events: none; z-index: 10000; font-size: 36px; transform: translate(-50%, -50%); display: none; }
+
+        /* --- Pannellum 热点 --- */
+        .marker-hotspot { transform-style: preserve-3d !important; }
+        .marker-hotspot .pnlm-hotspot-base { display: none !important; }
+        .marker-hotspot .pnlm-pointer { display: none !important; }
+        .marker-hotspot > span { display: none !important; }
+
+        /* 3D 场景 */
+        .m-scene { perspective: 300px; width: 0; height: 0; position: relative; }
+        .m-3d {
+            position: absolute; left: 0; top: 0;
+            transform-style: preserve-3d;
+            cursor: grab;
+            will-change: transform;
+        }
+        .m-3d:active { cursor: grabbing; }
+
+        /* 3D 六面体的面 */
+        .bface {
+            position: absolute;
+            backface-visibility: hidden;
+            border: 0.5px solid rgba(255,255,255,0.06);
+        }
+        /* 光锥/FOV锥切片 */
+        .cone-slice {
+            position: absolute;
+            backface-visibility: visible;
+        }
+
+        .m-label {
+            position: absolute; top: 22px; left: 0;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.75); color: white;
+            font-size: 11px; padding: 2px 8px; border-radius: 8px;
+            white-space: nowrap; pointer-events: none;
+        }
+        .m-del {
+            position: absolute; top: -22px; left: 6px;
+            width: 20px; height: 20px; border-radius: 50%;
+            background: rgba(255,50,50,0.85); color: white;
+            display: none; align-items: center; justify-content: center;
+            font-size: 13px; cursor: pointer; z-index: 10;
+        }
+        .marker-hotspot:hover .m-del { display: flex; }
+        /* 避免对3D对象直接用filter导致旋转时被“拍平” */
+        .m-scene.selected::after {
+            content: '';
+            position: absolute;
+            width: 34px;
+            height: 34px;
+            left: -17px;
+            top: -17px;
+            border-radius: 50%;
+            border: 1px solid rgba(102,126,234,0.65);
+            box-shadow: 0 0 10px rgba(102,126,234,0.45);
+            pointer-events: none;
+        }
+
+        /* 底部控制面板 */
+        .ctrl-panel {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.92); color: white;
+            padding: 12px 18px; border-radius: 14px; z-index: 1001;
+            display: none; gap: 14px; align-items: center;
+            backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1);
+            font-size: 13px; white-space: nowrap;
+        }
+        .ctrl-panel.active { display: flex; flex-wrap: wrap; justify-content: center; }
+        .ctrl-name { font-weight: 600; min-width: 50px; }
+        .ctrl-axis { display: flex; align-items: center; gap: 5px; }
+        .ctrl-axis label { color: rgba(255,255,255,0.4); font-size: 11px; }
+        .axis-val { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+        .ctrl-btn {
+            width: 24px; height: 24px; border: none; border-radius: 50%;
+            background: rgba(255,255,255,0.1); color: white; font-size: 14px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .ctrl-btn:hover { background: rgba(255,255,255,0.2); }
+        .ctrl-btn.del { background: rgba(255,50,50,0.6); }
+        .ctrl-btn.del:hover { background: rgba(255,50,50,0.9); }
+        .ctrl-hint { font-size: 10px; color: rgba(255,255,255,0.3); line-height: 1.5; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 10px; }
+
+        /* 摄影机预览 */
+        .cam-preview {
+            position: absolute; top: 20px; right: 80px;
+            width: 460px; height: 300px;
+            min-width: 320px; min-height: 220px;
+            max-width: 78vw; max-height: 78vh;
+            background: linear-gradient(160deg, #2b2f35 0%, #1b1f25 45%, #14171c 100%);
+            border-radius: 26px;
+            border: 1px solid rgba(255,255,255,0.18);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.10);
+            z-index: 1001; overflow: hidden;
+            display: none; flex-direction: column;
+            resize: both;
+        }
+        .cam-preview::before {
+            content: '';
+            position: absolute;
+            width: 240px; height: 56px;
+            left: 50%; top: -16px; transform: translateX(-50%);
+            border-radius: 0 0 24px 24px;
+            background: linear-gradient(180deg, #373c44, #1e232a);
+            border: 1px solid rgba(255,255,255,0.16);
+            border-top: none;
+            box-shadow: 0 8px 14px rgba(0,0,0,0.35);
+            z-index: 0;
+            pointer-events: none;
+        }
+        .cam-preview.active { display: flex; }
+        .preview-header {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 16px;
+            background: linear-gradient(180deg, rgba(40,45,52,0.95), rgba(20,24,29,0.95));
+            border-bottom: 1px solid rgba(255,255,255,0.18);
+            color: #f4f6fa; font-size: 12px;
+            cursor: move;
+            user-select: none;
+            position: relative;
+            z-index: 4;
+        }
+        .preview-header .ph-title { flex: 1; font-weight: 700; letter-spacing: 1px; font-size: 11px; opacity: 0.85; }
+        .focal-val { min-width: 56px; text-align: center; color: #9dd0ff; font-variant-numeric: tabular-nums; font-weight: 700; }
+        .camera-control-panel {
+            position: absolute; right: 16px; bottom: 26px; z-index: 5;
+            display: flex; flex-direction: column; align-items: center; gap: 14px;
+            pointer-events: auto;
+        }
+        .zoom-wheel {
+            width: 72px; height: 72px; border-radius: 50%;
+            background:
+                repeating-conic-gradient(from 0deg, #4d5560 0deg 6deg, #323842 6deg 12deg);
+            border: 3px solid #1a1f26;
+            box-shadow: inset 0 3px 6px rgba(255,255,255,0.14), inset 0 -6px 12px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.45);
+            position: relative; cursor: ns-resize;
+        }
+        .zoom-wheel::before {
+            content: ''; position: absolute; inset: 14px; border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #5e6672 0%, #353b45 55%, #21262d 100%);
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .zoom-wheel-indicator {
+            position: absolute; left: 50%; top: 6px; width: 2px; height: 14px;
+            background: #79c1ff; border-radius: 2px; transform: translateX(-50%);
+            box-shadow: 0 0 6px rgba(121,193,255,0.7);
+        }
+        .zoom-wheel-label { font-size: 11px; color: rgba(255,255,255,0.78); text-align: center; }
+        .joy-pad {
+            width: 120px; height: 120px; border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #4e5661, #2a3039 70%);
+            border: 3px solid #181d24;
+            box-shadow: inset 0 2px 6px rgba(255,255,255,0.12), inset 0 -4px 8px rgba(0,0,0,0.5);
+            position: relative; cursor: grab;
+        }
+        .joy-pad:active { cursor: grabbing; }
+        .joy-nub {
+            position: absolute; left: 50%; top: 50%;
+            width: 42px; height: 42px; margin-left: -21px; margin-top: -21px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #737f8f 0%, #3c4551 62%, #252b33 100%);
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: inset 0 2px 5px rgba(255,255,255,0.16), 0 1px 5px rgba(0,0,0,0.4);
+            transition: transform 0.05s linear;
+        }
+        .joy-center {
+            position: absolute; left: 50%; top: 50%;
+            transform: translate(-50%, -50%);
+            width: 36px; height: 36px; border-radius: 50%;
+            border: none; color: white; font-size: 11px; font-weight: 700;
+            background: rgba(0,0,0,0.36); cursor: pointer;
+        }
+        .frame-controls {
+            display: flex; flex-direction: column; gap: 6px; align-items: center;
+            background: rgba(8,10,12,0.65); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 10px; padding: 8px;
+        }
+        .frame-row { display: flex; gap: 6px; }
+        .frame-btn {
+            min-width: 36px; height: 24px; border: none; border-radius: 8px;
+            background: rgba(255,255,255,0.12); color: white; font-size: 11px; cursor: pointer;
+            padding: 0 8px;
+        }
+        .frame-btn.active { background: rgba(121,193,255,0.45); }
+        .frame-label { font-size: 10px; color: rgba(255,255,255,0.72); }
+        .shutter-btn {
+            width: 34px; height: 34px; border: none; border-radius: 50%;
+            background: radial-gradient(circle, #fff 35%, #d6d6d6 70%, #aaa 100%);
+            box-shadow: 0 0 0 2px rgba(255,255,255,0.35), inset 0 -2px 4px rgba(0,0,0,0.22);
+            cursor: pointer;
+        }
+        .shutter-btn:active { transform: scale(0.94); }
+        .preview-close {
+            width: 22px; height: 22px; border: none; border-radius: 50%;
+            background: rgba(255,50,50,0.5); color: white; font-size: 13px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .preview-calib {
+            height: 22px; border: none; border-radius: 11px;
+            padding: 0 8px; background: rgba(255,255,255,0.1); color: white;
+            font-size: 11px; cursor: pointer; display: flex; align-items: center;
+        }
+        .preview-calib.active { background: rgba(100,180,255,0.35); color: #D9F1FF; }
+        #previewPano {
+            flex: 1; min-height: 0; position: relative; margin: 22px 76px 24px 76px;
+            border-radius: 8px; overflow: hidden;
+            border: 2px solid rgba(178,186,197,0.72);
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.45), 0 0 0 8px rgba(255,255,255,0.06);
+            background: #000;
+            z-index: 2;
+        }
+        #previewPano::before {
+            content: '';
+            position: absolute;
+            inset: -12px;
+            border-radius: 16px;
+            border: 2px solid rgba(175,180,190,0.55);
+            pointer-events: none;
+            z-index: -1;
+        }
+        .preview-drag-layer {
+            position: absolute; inset: 0; z-index: 2; cursor: grab;
+        }
+        .preview-drag-layer:active { cursor: grabbing; }
+        .camera-hud {
+            position: absolute; inset: 0; z-index: 3; pointer-events: none;
+        }
+        .frame-window {
+            position: absolute;
+            border: 2px solid rgba(255,255,255,0.72);
+            box-shadow: 0 0 0 2000px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(0,0,0,0.45);
+        }
+        .frame-window::before, .frame-window::after {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+        }
+        .frame-window::before {
+            background-image:
+                linear-gradient(to right, transparent 33.33%, rgba(255,255,255,0.22) 33.33%, rgba(255,255,255,0.22) 34%, transparent 34%, transparent 66.66%, rgba(255,255,255,0.22) 66.66%, rgba(255,255,255,0.22) 67%, transparent 67%);
+        }
+        .frame-window::after {
+            background-image:
+                linear-gradient(to bottom, transparent 33.33%, rgba(255,255,255,0.22) 33.33%, rgba(255,255,255,0.22) 34%, transparent 34%, transparent 66.66%, rgba(255,255,255,0.22) 66.66%, rgba(255,255,255,0.22) 67%, transparent 67%);
+        }
+        .camera-grid {
+            position: absolute; inset: 12px;
+            border: 1px solid rgba(255,255,255,0.18);
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35);
+        }
+        .camera-grid::before, .camera-grid::after {
+            content: ''; position: absolute; inset: 0;
+            background-repeat: no-repeat;
+        }
+        .camera-grid::before {
+            background-image:
+                linear-gradient(to right, transparent 33.33%, rgba(255,255,255,0.18) 33.33%, rgba(255,255,255,0.18) 34%, transparent 34%, transparent 66.66%, rgba(255,255,255,0.18) 66.66%, rgba(255,255,255,0.18) 67%, transparent 67%);
+        }
+        .camera-grid::after {
+            background-image:
+                linear-gradient(to bottom, transparent 33.33%, rgba(255,255,255,0.18) 33.33%, rgba(255,255,255,0.18) 34%, transparent 34%, transparent 66.66%, rgba(255,255,255,0.18) 66.66%, rgba(255,255,255,0.18) 67%, transparent 67%);
+        }
+        .camera-af {
+            position: absolute; left: 50%; top: 50%;
+            width: 170px; height: 96px; transform: translate(-50%, -50%);
+        }
+        .camera-af-point {
+            position: absolute; width: 12px; height: 12px;
+            border: 2px solid rgba(40,50,40,0.75);
+            border-radius: 2px; background: rgba(160,255,140,0.15);
+        }
+        .camera-af-center {
+            position: absolute; left: 50%; top: 50%;
+            width: 34px; height: 34px; transform: translate(-50%, -50%);
+            border: 2px solid rgba(40,50,40,0.85); border-radius: 4px;
+            box-shadow: 0 0 0 2px rgba(180,255,170,0.15);
+        }
+        .camera-info {
+            position: absolute; left: 14px; right: 14px; bottom: 10px;
+            display: flex; justify-content: space-between; color: rgba(255,255,255,0.92);
+            font-size: 11px; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+            background: linear-gradient(180deg, rgba(10,12,14,0.35), rgba(10,12,14,0.75));
+            border-radius: 8px;
+            padding: 6px 8px;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .cam-param { font-size: 14px; font-weight: 700; letter-spacing: 0.3px; }
+        .rec-dot { color: #ff4d4d; font-weight: 700; }
+        .resize-tip {
+            position: absolute; right: 4px; bottom: 2px; color: rgba(255,255,255,0.35);
+            font-size: 10px; pointer-events: none;
+        }
+        .camera-side {
+            position: absolute; top: 78px; bottom: 22px; width: 56px;
+            border-radius: 18px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(0,0,0,0.22));
+            border: 1px solid rgba(255,255,255,0.08);
+            z-index: 1;
+            display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 14px;
+            pointer-events: none;
+        }
+        .camera-side.left { left: 10px; }
+        .camera-side.right { right: 10px; }
+        .camera-dot-btn {
+            width: 28px; height: 28px; border-radius: 50%;
+            border: 2px solid rgba(0,0,0,0.5);
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.18), inset 0 -2px 4px rgba(0,0,0,0.45);
+            background: radial-gradient(circle at 35% 30%, #535a63, #252b33 70%);
+        }
+        .camera-pill {
+            width: 34px; height: 9px; border-radius: 8px; background: #2a3038;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .preview-flash {
+            position: absolute; inset: 0; background: rgba(255,255,255,0.95);
+            opacity: 0; pointer-events: none;
+        }
+        .preview-flash.active { animation: shutter-flash 0.22s ease-out; }
+        @keyframes shutter-flash { 0% { opacity: 0; } 25% { opacity: 0.95; } 100% { opacity: 0; } }
+
+        /* 模式切换视觉 */
+        body.mode-shoot #panorama {
+            filter: brightness(0.22) blur(1px);
+            pointer-events: none;
+        }
+        body.mode-shoot .toolbar,
+        body.mode-shoot .ctrl-panel { display: none !important; }
+        body.mode-shoot .cam-preview {
+            display: flex;
+            left: 50% !important;
+            top: 50% !important;
+            right: auto !important;
+            transform: translate(-50%, -50%);
+            width: min(92vw, 1152px);
+            aspect-ratio: 4 / 3;
+            height: auto;
+            max-height: 86vh;
+            resize: none;
+            z-index: 3000;
+        }
+        body.mode-shoot #previewPano {
+            position: relative !important;
+            left: auto; top: auto; width: auto; height: auto;
+            margin: 22px 76px 24px 76px !important;
+            border-radius: 8px;
+            border: 2px solid rgba(178,186,197,0.72);
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.45), 0 0 0 8px rgba(255,255,255,0.06);
+        }
+        body.mode-shoot .camera-side { display: flex; }
+        body.mode-shoot .preview-header {
+            position: relative;
+            left: auto; right: auto; top: auto;
+            border-radius: 0;
+        }
+        body.mode-shoot .ph-title { display: block; }
+        body.mode-shoot .resize-tip { display: none; }
+        body.mode-panorama .cam-preview { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="cursorProp"></div>
+
+    <div class="container">
+        <div class="top-bar">
+            <button class="btn mode-btn active" id="btnPanoramaMode" onclick="setMode('panorama')">🌐 自由查看</button>
+            <button class="btn mode-btn" id="btnShootMode" onclick="setMode('shoot')">📷 拍摄模式</button>
+            <label for="fileInput" class="btn">📁 上传</label>
+            <input type="file" id="fileInput" accept="image/*" style="display:none">
+            <input class="url-input" id="imageUrlInput" type="text" placeholder="粘贴图片 URL 后回车或点加载">
+            <button class="btn" onclick="loadImageFromUrlInput()">🔗 加载URL</button>
+            <button class="btn upscale-btn" onclick="toggleUpscalePanel()">✨ 超清处理</button>
+            <button class="btn pano-btn" onclick="togglePanoPanel()">✨ AI生成</button>
+            <button class="btn" onclick="exportData()">💾 导出</button>
+            <button class="btn" onclick="clearAll()" style="background:rgba(255,68,68,0.6)">🗑️</button>
+        </div>
+        <div class="pano-panel" id="panoPanel">
+            <div class="pano-title">
+                AI生成（全景）
+                <span class="pano-badge" id="panoBadge">待处理</span>
+            </div>
+            <div class="pano-grid">
+                <label for="panoPromptInput">提示词（文生时使用）</label>
+                <textarea class="pano-input" id="panoPromptInput" rows="3" placeholder="输入你想要的场景。文生会自动拼接全景后缀。"></textarea>
+                <div class="pano-row">
+                    <button class="btn" id="btnPanoModeText" onclick="setPanoGenMode('text')">文生</button>
+                    <button class="btn secondary" id="btnPanoModeImage" onclick="setPanoGenMode('image')">图生（上传/当前图）</button>
+                    <button class="btn" id="btnRunAiGenerate" onclick="runAiGenerate()">开始生成</button>
+                </div>
+                <input type="file" id="panoImageFileInput" accept="image/*" style="display:none">
+                <div class="pano-upload" id="panoUploadBox">
+                    <span class="pano-upload-name" id="panoUploadName">未选择图生参考图（可直接使用当前图）</span>
+                    <button class="btn secondary" onclick="triggerPanoImageUpload()">上传参考图</button>
+                </div>
+                <div class="pano-row">
+                    <button class="btn secondary" onclick="togglePanoDebug()">调试</button>
+                </div>
+                <div class="pano-result-wrap" id="panoResultWrap">
+                    <img class="pano-preview" id="panoFinalPreview" alt="最终全景预览">
+                    <div class="pano-result-actions">
+                        <button class="btn" id="btnApplyOnResult" onclick="applyPanoFinalToViewer()">应用到全景</button>
+                        <button class="btn" id="btnDownloadOnResult" onclick="downloadPanoFinalImage()">下载全景图</button>
+                    </div>
+                </div>
+                <div class="pano-status" id="panoStatus">输入提示词后点击开始生成。</div>
+                <div class="pano-debug" id="panoDebugLog"></div>
+                <textarea class="pano-input" id="panoStep1CallbackInput" rows="2" style="display:none"></textarea>
+                <textarea class="pano-input" id="panoStep2CallbackInput" rows="2" style="display:none"></textarea>
+                <img class="pano-preview" id="panoStep1Preview" alt="内部图预览" style="display:none">
+                <img class="pano-preview" id="panoHolePreview" alt="挖空图预览" style="display:none">
+            </div>
+        </div>
+        <div class="pano-picker" id="panoStep1Picker">
+            <div class="pano-picker-card">
+                <div class="pano-picker-title">
+                    <span>请选择一个用于渲染全景图的结果</span>
+                    <button class="btn secondary" onclick="closePanoStep1Picker()">取消</button>
+                </div>
+                <div class="pano-picker-grid" id="panoStep1PickerGrid"></div>
+            </div>
+        </div>
+        <div class="upscale-panel" id="upscalePanel">
+            <div class="upscale-title">
+                图片超清处理
+                <span class="upscale-badge waiting" id="upscaleBadge">待处理</span>
+            </div>
+            <div class="upscale-grid">
+                <label>处理模式</label>
+                <div class="upscale-row source-switch">
+                    <button class="btn active" id="btnUpscaleModeClassic" onclick="setUpscaleProcessMode('classic')">经典超清（原版）</button>
+                    <button class="btn secondary" id="btnUpscaleModeAigc" onclick="setUpscaleProcessMode('aigc')">图生图增强</button>
+                </div>
+                <label>图片来源</label>
+                <div class="upscale-row source-switch">
+                    <button class="btn active" id="btnSourceCurrent" onclick="setUpscaleSourceMode('current')">使用当前图片</button>
+                    <button class="btn secondary" id="btnSourceUpload" onclick="setUpscaleSourceMode('upload')">上传新图片</button>
+                </div>
+                <input type="file" id="upscaleFileInput" accept="image/*" style="display:none">
+                <div class="upload-box" id="upscaleUploadBox">
+                    <span class="upload-name" id="upscaleUploadName">未选择图片</span>
+                    <button class="btn secondary" onclick="triggerUpscaleUpload()">选择图片</button>
+                </div>
+                <div class="upscale-block active" id="upscaleClassicBlock">
+                    <label for="upscaleFactor">放大倍率</label>
+                    <select class="upscale-select" id="upscaleFactor">
+                        <option value="2x">2x</option>
+                        <option value="4x" selected>4x</option>
+                        <option value="6x">6x</option>
+                    </select>
+                </div>
+                <div class="upscale-block" id="upscaleAigcBlock">
+                    <label for="upscaleModelSelect">模型（仅图生图 + ima超清）</label>
+                    <select class="upscale-select" id="upscaleModelSelect">
+                        <option value="">加载中...</option>
+                    </select>
+                </div>
+                <div class="upscale-row">
+                    <button class="btn" id="btnRunUpscale" onclick="startUpscaleJob()">开始超清</button>
+                </div>
+                <div class="upscale-progress">
+                    <div class="upscale-progress-fill" id="upscaleProgressFill"></div>
+                </div>
+                <div class="upscale-status" id="upscaleStatus">待处理。选择来源后开始超清。</div>
+            </div>
+        </div>
+        <div class="compare-overlay" id="compareOverlay">
+            <div class="compare-toolbar">
+                <span>超清前后对比</span>
+                <div class="upscale-row">
+                    <button class="btn secondary" onclick="applyUpscaledToPanorama()">应用到全景</button>
+                    <button class="btn secondary" onclick="closeCompareOverlay()">取消对比</button>
+                </div>
+            </div>
+            <div class="compare-stage">
+                <img id="compareBefore" alt="原图">
+                <img id="compareAfter" class="compare-after" alt="超清图">
+                <div class="compare-divider" id="compareDivider"></div>
+            </div>
+            <div class="compare-bottom">
+                <input class="compare-slider" id="compareSlider" type="range" min="0" max="100" value="50">
+                <a id="compareDownload" class="compare-link" href="#" target="_blank" rel="noopener noreferrer">打开超清大图</a>
+            </div>
+        </div>
+        <div class="toolbar">
+            <button class="tool-btn" onclick="selectTool('light')">💡</button>
+            <button class="tool-btn" onclick="selectTool('camera')">🎥</button>
+        </div>
+        <div id="panorama"></div>
+        <div class="ctrl-panel" id="ctrlPanel"></div>
+        <div class="cam-preview" id="camPreview">
+            <div class="preview-header" id="previewHeader">
+                <span class="ph-title">CAMERA BACK MONITOR</span>
+                <span class="focal-val" id="focalVal">50mm</span>
+                <button class="shutter-btn" title="快门拍照" onclick="takeShutter()"></button>
+                <button class="preview-close" onclick="closePreview()">×</button>
+            </div>
+            <div class="camera-side left">
+                <div class="camera-dot-btn"></div>
+                <div class="camera-dot-btn"></div>
+                <div class="camera-dot-btn"></div>
+                <div class="camera-pill"></div>
+                <div class="camera-dot-btn"></div>
+            </div>
+            <div class="camera-side right">
+                <div class="camera-dot-btn"></div>
+                <div class="camera-dot-btn"></div>
+                <div class="camera-pill"></div>
+                <div class="camera-dot-btn"></div>
+                <div class="camera-dot-btn"></div>
+            </div>
+            <div id="previewPano">
+                <div class="preview-drag-layer" id="previewDragLayer"></div>
+                <div class="camera-hud">
+                    <div class="frame-window" id="frameWindow"></div>
+                    <div class="camera-af">
+                        <span class="camera-af-point" style="left:12px; top:12px;"></span>
+                        <span class="camera-af-point" style="left:79px; top:12px;"></span>
+                        <span class="camera-af-point" style="left:146px; top:12px;"></span>
+                        <span class="camera-af-point" style="left:12px; top:42px;"></span>
+                        <span class="camera-af-point" style="left:146px; top:42px;"></span>
+                        <span class="camera-af-point" style="left:12px; top:72px;"></span>
+                        <span class="camera-af-point" style="left:79px; top:72px;"></span>
+                        <span class="camera-af-point" style="left:146px; top:72px;"></span>
+                        <span class="camera-af-center"></span>
+                    </div>
+                    <div class="camera-info">
+                        <span><span class="rec-dot">●</span> REC</span>
+                        <span class="cam-param" id="hudAperture">f/2.8</span>
+                        <span class="cam-param" id="hudShutter">1/125</span>
+                        <span class="cam-param" id="hudISO">ISO 400</span>
+                        <span class="cam-param" id="hudFocal">50mm</span>
+                        <span id="hudAngles">Y:0° P:0°</span>
+                    </div>
+                </div>
+                <div class="camera-control-panel">
+                    <div class="zoom-wheel" id="zoomWheel" title="拨轮变焦（拖动或滚轮）">
+                        <span class="zoom-wheel-indicator" id="zoomWheelIndicator"></span>
+                    </div>
+                    <div class="zoom-wheel-label">ZOOM</div>
+                    <div class="joy-pad" id="joyPad" title="摇杆调角度">
+                        <div class="joy-nub" id="joyNub"></div>
+                        <button class="joy-center" onclick="resetJoyCenter()">OK</button>
+                    </div>
+                    <div class="frame-controls">
+                        <div class="frame-row">
+                            <button class="frame-btn active" id="btnOrientLandscape" onclick="setFrameOrientation('landscape')">横</button>
+                            <button class="frame-btn" id="btnOrientPortrait" onclick="setFrameOrientation('portrait')">竖</button>
+                        </div>
+                        <div class="frame-row">
+                            <button class="frame-btn active" id="btnRatio43" onclick="setFrameRatio('4:3')">4:3</button>
+                            <button class="frame-btn" id="btnRatio32" onclick="setFrameRatio('3:2')">3:2</button>
+                            <button class="frame-btn" id="btnRatio169" onclick="setFrameRatio('16:9')">16:9</button>
+                            <button class="frame-btn" id="btnRatio11" onclick="setFrameRatio('1:1')">1:1</button>
+                        </div>
+                        <div class="frame-label" id="frameLabel">4:3 横屏</div>
+                    </div>
+                </div>
+                <div class="preview-flash" id="previewFlash"></div>
+                <div class="resize-tip">⇲ 拖右下角可改大小</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+    <script>
+        // ======== 状态 ========
+        var DEFAULT_IMAGE = 'https://ima-ga.esxscloud.com/webAgent/privite/2026/03/02/1772445606851_1940334206130591745_db82015e7974486a889c7c9d75259abc.png';
+        var viewer = null, currentTool = null, markers = [];
+        var currentPanoUrl = DEFAULT_IMAGE;
+        var selectedId = null;
+        var currentMode = 'panorama';
+        // 拖拽旋转
+        var isDragging = false, dragStartX = 0, dragStartY = 0, dragMarkerId = null;
+        var dragSRX = 0, dragSRY = 0, dragSRZ = 0, dragShift = false;
+        var dragAimPitch = 0, dragAimYaw = 0;
+        // Command+拖拽移动
+        var isMoving = false, moveMarkerId = null, moveOrigPitch = 0, moveOrigYaw = 0;
+        // 预览
+        var previewViewer = null;
+        var shootState = { yaw: 0, pitch: 0, focal: 50 };
+        var previewDragging = false, previewDragX = 0, previewDragY = 0;
+        var previewStartLeft = 0, previewStartTop = 0;
+        var shootLookDragging = false, shootLookStartX = 0, shootLookStartY = 0;
+        var shootLookStartYaw = 0, shootLookStartPitch = 0;
+        var zoomWheelDragging = false, zoomWheelPrevAngle = 0;
+        var joyDragging = false, joyStartYaw = 0, joyStartPitch = 0;
+        var shootFrame = { ratio: '4:3', orientation: 'landscape' };
+        var MAX_PREVIEW_SIZE = 8192;
+        var UPSCALE_API_KEY = 'onEVwCEZ7cQPh2ZuW22M';
+        var upscalePollTimer = null;
+        var upscaleProgressTimer = null;
+        var upscaleRunning = false;
+        var upscaleLatestResultUrl = '';
+        var upscaleProcessMode = 'classic';
+        var upscaleSourceMode = 'current';
+        var upscaleUploadDataUrl = '';
+        var upscaleUploadName = '';
+        var upscalePreviewSource = '';
+        var activeLocalPreviewUrl = '';
+        var AIGC_MODEL_LIST_URL = 'https://artface.linkv.live/api/v1/aigc/model/version/list?page_size=1000';
+        var UPSCALE_FIXED_PROMPT = '这是一张360全景图，是一张等距柱状投影图，请将这张图片进行超清处理，修复图片中不合理的部分，如文字错误，道具方向，方向错乱等问题，不要改变图片的比例，透视关系，构图方式等，除非不符合360度全景图的特点';
+        var UPSCALE_SPECIAL_MODEL_IDS = ['philz1337x/clarity-upscaler-dfad41707589d68ecdccd1dfa600d55a208f9310748e44bfe35b4a6291453d5e'];
+        var upscaleModelOptions = [];
+        var upscaleModelsLoaded = false;
+        var upscaleModelsLoading = false;
+        var upscalePendingTaskId = '';
+        var upscaleCallbackPollTimer = null;
+        var upscaleLastCallbackId = 0;
+        var AIGC_CREATE_URL = 'http://10.61.195.204:9908/api/v1/aigc/task/create';
+        var AIGC_TENANT_ID = 'test';
+        var AIGC_USER_ID = 'evan';
+        var AIGC_APP_ID = '123';
+        var AIGC_APP_KIND = 'imagent';
+        var AIGC_CALLBACK_URL = 'https://marcellus-unrelieved-derangedly.ngrok-free.dev';
+        var PANO_APP_NAME = 'ima_panorama_test';
+        var PANO_MODEL_VERSION_ID = 'midjourney';
+        var PANO_FILL_MODEL_VERSION_ID = 'wan2.6-image';
+        var PANO_PROMPT_SUFFIX = '360 seamless panoramic view, continuous left-right edges, equirectangular projection, photorealistic, 8k --q 2 --ar 2:1 --v 7';
+        var PANO_FILL_PROMPT = '将图中的中间空白区域进行补充 只补充中间部分。其他部分禁止做任何修改，只允许填充空白部分 保持原有画风与透视 和构图方式 线条走向  同时保持所有元素自然过渡衔接，如建筑物，人物，道具，地面纹理等等都与非空白部分自然衔接';
+        var panoStep1ImageUrl = '';
+        var panoStep1SwappedDataUrl = '';
+        var panoHoleDataUrl = '';
+        var panoFinalDataUrl = '';
+        var panoGenMode = 'text';
+        var panoUploadDataUrl = '';
+        var panoUploadName = '';
+        var panoPendingStep1TaskId = '';
+        var panoPendingStep2TaskId = '';
+        var panoCallbackPollTimer = null;
+        var panoLastCallbackId = 0;
+        var panoDebugLines = [];
+        var panoDebugMaxLines = 180;
+        var panoWaitingStep1Pick = false;
+        var panoStep1PickUrls = [];
+        var panoStep1PickPayloadText = '';
+
+        var cursorProp = document.getElementById('cursorProp');
+        var ctrlPanel = document.getElementById('ctrlPanel');
+
+        function normDeg(v) {
+            var n = ((v % 360) + 360) % 360;
+            return n > 180 ? n - 360 : n;
+        }
+
+        function getCameraMarker() {
+            return markers.find(function(m) { return m.type === 'camera'; }) || null;
+        }
+
+
+        function getFrameAspect() {
+            var map = { '4:3': 4/3, '3:2': 3/2, '16:9': 16/9, '1:1': 1 };
+            var base = map[shootFrame.ratio] || 4/3;
+            return shootFrame.orientation === 'portrait' ? (1 / base) : base;
+        }
+
+        function updateFrameButtons() {
+            function active(id, on) {
+                var el = document.getElementById(id);
+                if (el) el.classList.toggle('active', on);
+            }
+            active('btnOrientLandscape', shootFrame.orientation === 'landscape');
+            active('btnOrientPortrait', shootFrame.orientation === 'portrait');
+            active('btnRatio43', shootFrame.ratio === '4:3');
+            active('btnRatio32', shootFrame.ratio === '3:2');
+            active('btnRatio169', shootFrame.ratio === '16:9');
+            active('btnRatio11', shootFrame.ratio === '1:1');
+            var lbl = document.getElementById('frameLabel');
+            if (lbl) lbl.textContent = shootFrame.ratio + ' ' + (shootFrame.orientation === 'portrait' ? '竖屏' : '横屏');
+        }
+
+        function applyFrameWindow() {
+            var win = document.getElementById('frameWindow');
+            var pane = document.getElementById('previewPano');
+            if (!win || !pane) return;
+            var pw = pane.clientWidth;
+            var ph = pane.clientHeight;
+            if (!pw || !ph) return;
+            var aspect = getFrameAspect();
+            var maxW = pw * 0.9;
+            var maxH = ph * 0.9;
+            var w = maxW;
+            var h = w / aspect;
+            if (h > maxH) {
+                h = maxH;
+                w = h * aspect;
+            }
+            win.style.width = w + 'px';
+            win.style.height = h + 'px';
+            win.style.left = ((pw - w) / 2) + 'px';
+            win.style.top = ((ph - h) / 2) + 'px';
+        }
+
+        function setFrameRatio(ratio) {
+            shootFrame.ratio = ratio;
+            updateFrameButtons();
+            applyFrameWindow();
+        }
+
+        function setFrameOrientation(orientation) {
+            shootFrame.orientation = orientation === 'portrait' ? 'portrait' : 'landscape';
+            updateFrameButtons();
+            applyFrameWindow();
+        }
+
+        function getMouseAngleDeg(el, e) {
+            var rect = el.getBoundingClientRect();
+            var cx = rect.left + rect.width / 2;
+            var cy = rect.top + rect.height / 2;
+            return Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI;
+        }
+
+        function resetJoyCenter() {
+            shootState.pitch = 0;
+            updatePreview();
+            pushShootStateToCamera();
+        }
+
+        function setMode(mode) {
+            currentMode = mode === 'shoot' ? 'shoot' : 'panorama';
+            document.body.classList.toggle('mode-shoot', currentMode === 'shoot');
+            document.body.classList.toggle('mode-panorama', currentMode !== 'shoot');
+            document.getElementById('btnPanoramaMode').classList.toggle('active', currentMode === 'panorama');
+            document.getElementById('btnShootMode').classList.toggle('active', currentMode === 'shoot');
+
+            if (currentMode === 'shoot') {
+                syncShootStateFromCameraOrViewer();
+                updatePreview();
+            } else {
+                pushShootStateToCamera();
+                document.getElementById('camPreview').classList.remove('active');
+            }
+        }
+
+        function syncShootStateFromCameraOrViewer() {
+            var cam = getCameraMarker();
+            if (cam) {
+                shootState.yaw = normDeg(typeof cam.aimYaw === 'number' ? cam.aimYaw : cam.yaw);
+                shootState.pitch = Math.max(-89, Math.min(89, typeof cam.aimPitch === 'number' ? cam.aimPitch : cam.pitch));
+                shootState.focal = typeof cam.focal === 'number' ? cam.focal : 50;
+            } else {
+                var vYaw = 0, vPitch = 0;
+                try { vYaw = viewer.getYaw(); vPitch = viewer.getPitch(); } catch (e) {}
+                shootState.yaw = normDeg(vYaw || 0);
+                shootState.pitch = Math.max(-89, Math.min(89, vPitch || 0));
+                shootState.focal = 50;
+            }
+        }
+
+        function pushShootStateToCamera() {
+            var cam = getCameraMarker();
+            if (!cam) return;
+            cam.aimYaw = normDeg(shootState.yaw);
+            cam.aimPitch = Math.max(-89, Math.min(89, shootState.pitch));
+            cam.focal = Math.max(14, Math.min(200, shootState.focal));
+            cam.rx = cam.aimPitch;
+            cam.ry = normDeg(cam.yaw - cam.aimYaw);
+            applyTransform(cam);
+            if (selectedId === cam.id) renderPanel(cam);
+        }
+
+        // ======== 3D 模型生成 ========
+
+        // 生成一个面
+        function F(w, h, tf, bg, extra) {
+            return '<div class="bface" style="width:' + w + 'px;height:' + h + 'px;' +
+                'margin-left:' + (-w/2) + 'px;margin-top:' + (-h/2) + 'px;' +
+                'transform:' + tf + ';background:' + bg + ';' + (extra||'') + '"></div>';
+        }
+
+        function create3DLight() {
+            // 灯体六面盒: W=28(X) H=22(Y) D=18(Z)
+            var W=28, H=22, D=18, hw=14, hh=11, hd=9;
+            var box = '<div style="position:absolute;transform-style:preserve-3d">';
+            // +X面 (发光面) → rotateY(90deg) translateZ(hw)
+            box += F(D, H, 'rotateY(90deg) translateZ('+hw+'px)',
+                'radial-gradient(circle, rgba(255,230,150,0.95) 15%, rgba(255,200,0,0.5) 40%, #555 75%)');
+            // -X面 (背面)
+            box += F(D, H, 'rotateY(-90deg) translateZ('+hw+'px)', '#3a3a3a');
+            // +Z面 (侧面-朝观众)
+            box += F(W, H, 'translateZ('+hd+'px)', '#4a4a4a');
+            // -Z面 (侧面-背对)
+            box += F(W, H, 'rotateY(180deg) translateZ('+hd+'px)', '#444');
+            // -Y面 (顶面)
+            box += F(W, D, 'rotateX(90deg) translateZ('+hh+'px)', '#555');
+            // +Y面 (底面)
+            box += F(W, D, 'rotateX(-90deg) translateZ('+hh+'px)', '#333');
+            box += '</div>';
+
+            // 光锥: 3层交叉面，从+X面(hw,0)向+X延伸
+            var CL=85, CR=32;
+            var cone = '<div style="position:absolute;left:'+hw+'px;top:0;transform-style:preserve-3d">';
+            for (var i = 0; i < 3; i++) {
+                cone += '<div class="cone-slice" style="width:'+CL+'px;height:'+CR*2+'px;' +
+                    'top:'+(-CR)+'px;left:0;' +
+                    'transform-origin:0% 50%;' +
+                    'transform:rotateX('+(i*60)+'deg);' +
+                    'clip-path:polygon(0% 50%, 100% 2%, 100% 98%);' +
+                    'background:linear-gradient(to right, rgba(255,220,80,0.46), rgba(255,200,0,0.10));' +
+                    'outline:1px solid rgba(255,220,100,0.22);' +
+                '"></div>';
+            }
+            cone += '<div class="cone-slice" style="width:' + (CL + 8) + 'px;height:3px;left:0;top:-1px;' +
+                'background:linear-gradient(to right, rgba(255,235,150,0.88), rgba(255,220,120,0.05));' +
+                'transform:translateZ(0.2px);"></div>';
+            cone += '</div>';
+            return box + cone;
+        }
+
+        function create3DCamera() {
+            // 机身六面盒: W=32(X) H=26(Y) D=20(Z)
+            var W=32, H=26, D=20, hw=16, hh=13, hd=10;
+            var box = '<div style="position:absolute;transform-style:preserve-3d">';
+            // +X面 (镜头面)
+            box += F(D, H, 'rotateY(90deg) translateZ('+hw+'px)', '#3a3a3a',
+                'border-radius:2px');
+            // 镜头 (圆形，叠加在+X面上)
+            box += '<div class="bface" style="width:18px;height:18px;margin-left:-9px;margin-top:-9px;' +
+                'transform:rotateY(90deg) translateZ('+(hw+1)+'px);' +
+                'border-radius:50%;' +
+                'background:radial-gradient(circle, rgba(100,180,255,0.3) 10%, #111 35%, #1a1a2e 60%, #333 90%);' +
+                'box-shadow:0 0 4px rgba(100,180,255,0.2);"></div>';
+            // -X面 (背面)
+            box += F(D, H, 'rotateY(-90deg) translateZ('+hw+'px)', '#3a3a3a');
+            // +Z面
+            box += F(W, H, 'translateZ('+hd+'px)', '#444');
+            // -Z面
+            box += F(W, H, 'rotateY(180deg) translateZ('+hd+'px)', '#404040');
+            // -Y面 (顶面)
+            box += F(W, D, 'rotateX(90deg) translateZ('+hh+'px)', '#4a4a4a');
+            // +Y面 (底面)
+            box += F(W, D, 'rotateX(-90deg) translateZ('+hh+'px)', '#333');
+            box += '</div>';
+
+            // 片盒(顶部凸起小盒子)
+            var mw=14, mh=8, md=14;
+            box += '<div style="position:absolute;top:'+(-hh-mh/2)+'px;left:'+(-4)+'px;transform-style:preserve-3d">';
+            box += F(mw, mh, 'translateZ('+(md/2)+'px)', '#444');
+            box += F(mw, mh, 'rotateY(180deg) translateZ('+(md/2)+'px)', '#3a3a3a');
+            box += F(md, mh, 'rotateY(90deg) translateZ('+(mw/2)+'px)', '#404040');
+            box += F(md, mh, 'rotateY(-90deg) translateZ('+(mw/2)+'px)', '#404040');
+            box += F(mw, md, 'rotateX(90deg) translateZ('+(mh/2)+'px)', '#4a4a4a');
+            box += F(mw, md, 'rotateX(-90deg) translateZ('+(mh/2)+'px)', '#3a3a3a');
+            box += '</div>';
+
+            // 录制灯
+            box += '<div class="bface" style="width:4px;height:4px;margin-left:-12px;margin-top:-10px;' +
+                'transform:translateZ('+(hd+0.5)+'px);border-radius:50%;background:#f33;' +
+                'box-shadow:0 0 4px #f33;"><div style="animation:blink 2s infinite;width:100%;height:100%;border-radius:50%;background:#f33"></div></div>';
+
+            // FOV锥
+            var CL=90, CR=35;
+            var cone = '<div style="position:absolute;left:'+hw+'px;top:0;transform-style:preserve-3d">';
+            for (var i = 0; i < 3; i++) {
+                cone += '<div class="cone-slice" style="width:'+CL+'px;height:'+CR*2+'px;' +
+                    'top:'+(-CR)+'px;left:0;' +
+                    'transform-origin:0% 50%;' +
+                    'transform:rotateX('+(i*60)+'deg);' +
+                    'clip-path:polygon(0% 50%, 100% 3%, 100% 97%);' +
+                    'background:linear-gradient(to right, rgba(120,200,255,0.40), rgba(100,180,255,0.10));' +
+                    'outline:1px solid rgba(140,210,255,0.24);' +
+                '"></div>';
+            }
+            cone += '<div class="cone-slice" style="width:' + (CL + 8) + 'px;height:2px;left:0;top:-1px;' +
+                'background:linear-gradient(to right, rgba(180,230,255,0.82), rgba(120,200,255,0.05));' +
+                'transform:translateZ(0.2px);"></div>';
+            cone += '</div>';
+            return box + cone;
+        }
+
+        // ======== 鼠标事件 ========
+
+        document.addEventListener('mousemove', function(e) {
+            if (previewDragging) {
+                var panel = document.getElementById('camPreview');
+                var nx = previewStartLeft + (e.clientX - previewDragX);
+                var ny = previewStartTop + (e.clientY - previewDragY);
+                var maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
+                var maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
+                panel.style.left = Math.max(8, Math.min(maxX, nx)) + 'px';
+                panel.style.top = Math.max(8, Math.min(maxY, ny)) + 'px';
+                panel.style.right = 'auto';
+                return;
+            }
+            if (zoomWheelDragging) {
+                var wheel = document.getElementById('zoomWheel');
+                if (!wheel) return;
+                var angle = getMouseAngleDeg(wheel, e);
+                var delta = angle - zoomWheelPrevAngle;
+                if (delta > 180) delta -= 360;
+                if (delta < -180) delta += 360;
+                shootState.focal = Math.max(14, Math.min(200, shootState.focal + delta * 0.45));
+                zoomWheelPrevAngle = angle;
+                updatePreview();
+                pushShootStateToCamera();
+                return;
+            }
+            if (joyDragging) {
+                var pad = document.getElementById('joyPad');
+                var nub = document.getElementById('joyNub');
+                if (!pad || !nub) return;
+                var rect = pad.getBoundingClientRect();
+                var cx = rect.left + rect.width / 2;
+                var cy = rect.top + rect.height / 2;
+                var dxJ = e.clientX - cx;
+                var dyJ = e.clientY - cy;
+                var maxR = 26;
+                var len = Math.sqrt(dxJ * dxJ + dyJ * dyJ);
+                if (len > maxR) {
+                    dxJ = dxJ / len * maxR;
+                    dyJ = dyJ / len * maxR;
+                }
+                nub.style.transform = 'translate(' + dxJ + 'px,' + dyJ + 'px)';
+                shootState.yaw = normDeg(joyStartYaw - dxJ * 0.25);
+                shootState.pitch = Math.max(-89, Math.min(89, joyStartPitch + dyJ * 0.25));
+                updatePreview();
+                pushShootStateToCamera();
+                return;
+            }
+            if (shootLookDragging) {
+                var dxL = e.clientX - shootLookStartX;
+                var dyL = e.clientY - shootLookStartY;
+                shootState.yaw = normDeg(shootLookStartYaw - dxL * 0.12);
+                shootState.pitch = Math.max(-89, Math.min(89, shootLookStartPitch + dyL * 0.12));
+                updatePreview();
+                pushShootStateToCamera();
+                return;
+            }
+            // 工具跟随
+            if (currentTool && cursorProp) {
+                cursorProp.style.left = e.clientX + 'px';
+                cursorProp.style.top = e.clientY + 'px';
+            }
+            // Command+拖拽移动
+            if (isMoving && moveMarkerId) {
+                cursorProp.style.left = e.clientX + 'px';
+                cursorProp.style.top = e.clientY + 'px';
+                return;
+            }
+            // 拖拽旋转
+            if (isDragging && dragMarkerId) {
+                e.preventDefault();
+                var m = markers.find(function(x) { return x.id === dragMarkerId; });
+                if (!m) return;
+                var dx = e.clientX - dragStartX;
+                var dy = e.clientY - dragStartY;
+                if (dragShift) {
+                    m.rz = ((dragSRZ + dx) % 360 + 360) % 360;
+                } else {
+                    // 方向统一用世界坐标，保证FOV和预览一致
+                    m.aimPitch = Math.max(-89, Math.min(89, dragAimPitch + dy * 0.22));
+                    m.aimYaw = normDeg(dragAimYaw - dx * 0.22);
+                    m.rx = m.aimPitch;
+                    m.ry = normDeg(m.yaw - m.aimYaw);
+                }
+                applyTransform(m);
+                if (selectedId === m.id) { renderPanel(m); }
+                updatePreview();
+            }
+        });
+
+        document.addEventListener('mouseup', function(e) {
+            if (previewDragging) previewDragging = false;
+            if (zoomWheelDragging) zoomWheelDragging = false;
+            if (joyDragging) {
+                joyDragging = false;
+                var nub = document.getElementById('joyNub');
+                if (nub) nub.style.transform = 'translate(0,0)';
+            }
+            if (shootLookDragging) shootLookDragging = false;
+            if (isMoving && moveMarkerId) {
+                finishMove(e);
+                return;
+            }
+            if (isDragging) {
+                isDragging = false;
+                dragMarkerId = null;
+            }
+        });
+
+        document.addEventListener('click', function(e) {
+            if (selectedId && !e.target.closest('.marker-hotspot') &&
+                !e.target.closest('.ctrl-panel') && !e.target.closest('.toolbar') &&
+                !e.target.closest('.cam-preview')) {
+                deselectMarker();
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            var t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        });
+
+        // ======== 3D 变换 ========
+
+        function applyTransform(m) {
+            var el = document.querySelector('.m3d-' + m.id);
+            if (!el) return;
+            var scale = 1;
+            if (m.type === 'camera') {
+                var d = typeof m.dist === 'number' ? m.dist : 30;
+                scale = 0.72 + (Math.max(3, Math.min(48, d)) - 3) / 45 * 0.65;
+            }
+            el.style.transform = 'translateZ(0.1px) rotateX(' + m.rx + 'deg) rotateY(' + m.ry + 'deg) rotateZ(' + m.rz + 'deg) scale(' + scale.toFixed(3) + ')';
+        }
+
+        // ======== Command+拖拽移动 ========
+
+        function startMove(marker) {
+            isMoving = true;
+            moveMarkerId = marker.id;
+            moveOrigPitch = marker.pitch;
+            moveOrigYaw = marker.yaw;
+            // 暂时移除热点
+            try { viewer.removeHotSpot(marker.id); } catch(e) {}
+            // 显示跟随光标
+            cursorProp.textContent = marker.type === 'light' ? '💡' : '🎥';
+            cursorProp.style.display = 'block';
+        }
+
+        function finishMove(e) {
+            var m = markers.find(function(x) { return x.id === moveMarkerId; });
+            if (m) {
+                var coords = null;
+                try { coords = viewer.mouseEventToCoords(e); } catch(err) {}
+                if (coords) {
+                    m.pitch = coords[0];
+                    m.yaw = coords[1];
+                } else {
+                    m.pitch = moveOrigPitch;
+                    m.yaw = moveOrigYaw;
+                }
+                if (m.type === 'camera') {
+                    if (typeof m.aimPitch !== 'number') m.aimPitch = m.pitch;
+                    if (typeof m.aimYaw !== 'number') m.aimYaw = m.yaw;
+                    m.rx = m.aimPitch;
+                    m.ry = normDeg(m.yaw - m.aimYaw);
+                }
+                addHotspot(m);
+                selectMarker(m.id);
+            }
+            cursorProp.style.display = 'none';
+            isMoving = false;
+            moveMarkerId = null;
+            updatePseudoMap();
+            updatePreview();
+        }
+
+        // ======== 初始化 ========
+
+        window.onload = function() {
+            loadImage(DEFAULT_IMAGE);
+            setUpscaleSourceMode('current');
+            setUpscaleProcessMode('classic');
+            setPanoGenMode('text');
+            refreshPanoResultActions();
+            var urlInput = document.getElementById('imageUrlInput');
+            if (urlInput) urlInput.value = DEFAULT_IMAGE;
+        };
+        document.body.classList.add('mode-panorama');
+
+        var previewHeaderEl = document.getElementById('previewHeader');
+        var previewDragLayerEl = document.getElementById('previewDragLayer');
+        var zoomWheelEl = document.getElementById('zoomWheel');
+        var joyPadEl = document.getElementById('joyPad');
+
+        if (previewHeaderEl) {
+            previewHeaderEl.addEventListener('mousedown', function(e) {
+                if (e.target.closest('button') || e.target.closest('.camera-control-panel') || e.target.closest('#zoomWheel')) return;
+                var panel = document.getElementById('camPreview');
+                previewDragging = true;
+                previewDragX = e.clientX;
+                previewDragY = e.clientY;
+                var rect = panel.getBoundingClientRect();
+                previewStartLeft = rect.left;
+                previewStartTop = rect.top;
+                panel.style.left = rect.left + 'px';
+                panel.style.top = rect.top + 'px';
+                panel.style.right = 'auto';
+                e.preventDefault();
+            });
+        }
+
+        if (zoomWheelEl) {
+            zoomWheelEl.addEventListener('mousedown', function(e) {
+                zoomWheelDragging = true;
+                zoomWheelPrevAngle = getMouseAngleDeg(zoomWheelEl, e);
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            zoomWheelEl.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                shootState.focal = Math.max(14, Math.min(200, shootState.focal - e.deltaY * 0.03));
+                updatePreview();
+                pushShootStateToCamera();
+            }, { passive: false });
+        }
+
+        if (joyPadEl) {
+            joyPadEl.addEventListener('mousedown', function(e) {
+                if (e.target.closest('.joy-center')) return;
+                joyDragging = true;
+                joyStartYaw = shootState.yaw || 0;
+                joyStartPitch = shootState.pitch || 0;
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        }
+
+        if (previewDragLayerEl) {
+            previewDragLayerEl.addEventListener('mousedown', function(e) {
+                if (currentMode !== 'shoot') return;
+                shootLookDragging = true;
+                shootLookStartX = e.clientX;
+                shootLookStartY = e.clientY;
+                shootLookStartYaw = shootState.yaw || 0;
+                shootLookStartPitch = shootState.pitch || 0;
+                e.preventDefault();
+            });
+        }
+
+        if (window.ResizeObserver) {
+            var ro = new ResizeObserver(function() {
+                if (previewViewer) {
+                    try { previewViewer.resize(); } catch(e) {}
+                }
+            });
+            ro.observe(document.getElementById('camPreview'));
+        }
+
+        document.getElementById('fileInput').addEventListener('change', async function(e) {
+            var file = e.target.files && e.target.files[0];
+            if (!file) return;
+            try {
+                var result = await createOptimizedLocalPreview(file);
+                if (activeLocalPreviewUrl && activeLocalPreviewUrl !== result.url) {
+                    URL.revokeObjectURL(activeLocalPreviewUrl);
+                }
+                activeLocalPreviewUrl = result.url;
+                currentPanoUrl = result.url;
+                loadImage(currentPanoUrl);
+            } catch (err) {
+                console.error('本地预览优化失败，回退原图:', err);
+                if (activeLocalPreviewUrl) {
+                    URL.revokeObjectURL(activeLocalPreviewUrl);
+                    activeLocalPreviewUrl = '';
+                }
+                currentPanoUrl = URL.createObjectURL(file);
+                activeLocalPreviewUrl = currentPanoUrl;
+                loadImage(currentPanoUrl);
+            }
+        });
+
+        var imageUrlInputEl = document.getElementById('imageUrlInput');
+        if (imageUrlInputEl) {
+            imageUrlInputEl.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    loadImageFromUrlInput();
+                }
+            });
+        }
+
+        var upscaleFileInputEl = document.getElementById('upscaleFileInput');
+        if (upscaleFileInputEl) {
+            upscaleFileInputEl.addEventListener('change', function(e) {
+                var file = e.target.files && e.target.files[0];
+                if (!file) return;
+                upscaleUploadName = file.name || '已选择图片';
+                var reader = new FileReader();
+                reader.onload = function(ev) {
+                    upscaleUploadDataUrl = String((ev && ev.target && ev.target.result) || '');
+                    var nameEl = document.getElementById('upscaleUploadName');
+                    if (nameEl) nameEl.textContent = upscaleUploadName;
+                    setUpscaleSourceMode('upload');
+                    setUpscaleStatus('已选择上传图片。', 'ok');
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        var panoImageFileInputEl = document.getElementById('panoImageFileInput');
+        if (panoImageFileInputEl) {
+            panoImageFileInputEl.addEventListener('change', function(e) {
+                var file = e.target.files && e.target.files[0];
+                if (!file) return;
+                panoUploadName = file.name || '已选择参考图';
+                var reader = new FileReader();
+                reader.onload = function(ev) {
+                    panoUploadDataUrl = String((ev && ev.target && ev.target.result) || '');
+                    var nameEl = document.getElementById('panoUploadName');
+                    if (nameEl) nameEl.textContent = panoUploadName;
+                    setPanoGenMode('image');
+                    setPanoStatus('图生参考图已就绪。', 'ok');
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function loadImage(url) {
+            currentPanoUrl = url;
+            if (viewer) {
+                markers.forEach(function(m) { try { viewer.removeHotSpot(m.id); } catch(e) {} });
+                viewer.destroy();
+            }
+            if (previewViewer) { previewViewer.destroy(); previewViewer = null; }
+            viewer = pannellum.viewer('panorama', {
+                type: 'equirectangular', panorama: url, autoLoad: true,
+                compass: true, showZoomCtrl: true, mouseZoom: true, hfov: 100
+            });
+            viewer.on('mousedown', function(e) {
+                if (!currentTool) return;
+                var coords = viewer.mouseEventToCoords(e);
+                if (coords) placeMarker(coords[0], coords[1]);
+            });
+            markers.forEach(function(m) {
+                if (m.type === 'camera') {
+                    if (typeof m.aimPitch !== 'number') m.aimPitch = m.pitch;
+                    if (typeof m.aimYaw !== 'number') m.aimYaw = m.yaw;
+                    if (typeof m.focal !== 'number') m.focal = 50;
+                    if (typeof m.dist !== 'number') m.dist = 30;
+                    m.rx = m.aimPitch;
+                    m.ry = normDeg(m.yaw - m.aimYaw);
+                }
+            });
+            markers.forEach(function(m) { addHotspot(m); });
+            updatePseudoMap();
+            setTimeout(updatePreview, 120);
+        }
+
+        function loadImageFromUrlInput() {
+            var input = document.getElementById('imageUrlInput');
+            if (!input) return;
+            var url = (input.value || '').trim();
+            if (!/^https?:\/\//i.test(url)) {
+                alert('请输入有效的 http/https 图片 URL');
+                return;
+            }
+            if (activeLocalPreviewUrl) {
+                try { URL.revokeObjectURL(activeLocalPreviewUrl); } catch (e) {}
+                activeLocalPreviewUrl = '';
+            }
+            loadImage(url);
+            setUpscaleStatus('已切换到 URL 图片，可直接开始超清。', 'ok');
+        }
+
+        async function createOptimizedLocalPreview(file) {
+            if (!file || !file.type || !file.type.startsWith('image/')) {
+                throw new Error('无效图片文件');
+            }
+            if (typeof createImageBitmap !== 'function') {
+                return { url: URL.createObjectURL(file), resized: false };
+            }
+
+            var bitmap = await createImageBitmap(file);
+            var srcW = bitmap.width;
+            var srcH = bitmap.height;
+            var scale = Math.min(1, MAX_PREVIEW_SIZE / Math.max(srcW, srcH));
+            if (scale >= 1) {
+                bitmap.close();
+                return { url: URL.createObjectURL(file), resized: false };
+            }
+
+            var targetW = Math.max(1, Math.round(srcW * scale));
+            var targetH = Math.max(1, Math.round(srcH * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            var ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+            if (!ctx) {
+                bitmap.close();
+                return { url: URL.createObjectURL(file), resized: false };
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+            bitmap.close();
+
+            var blob = await new Promise(function(resolve) {
+                canvas.toBlob(function(b) {
+                    resolve(b);
+                }, 'image/jpeg', 0.92);
+            });
+            if (!blob) return { url: URL.createObjectURL(file), resized: false };
+            return { url: URL.createObjectURL(blob), resized: true };
+        }
+
+        // ======== 工具选择 ========
+
+        function selectTool(tool) {
+            document.querySelectorAll('.tool-btn').forEach(function(b) { b.classList.remove('active'); });
+            if (currentTool === tool) { currentTool = null; cursorProp.style.display = 'none'; return; }
+            currentTool = tool;
+            document.querySelectorAll('.tool-btn')[tool === 'light' ? 0 : 1].classList.add('active');
+            cursorProp.textContent = tool === 'light' ? '💡' : '🎥';
+            cursorProp.style.display = 'block';
+        }
+
+        // ======== 放置标记 ========
+
+        function placeMarker(pitch, yaw) {
+            if (currentTool === 'camera') {
+                var oldCamera = getCameraMarker();
+                if (oldCamera) deleteMarker(oldCamera.id);
+            }
+            var m = {
+                id: 'm_' + Date.now(), type: currentTool,
+                pitch: pitch, yaw: yaw, rx: 0, ry: 0, rz: 0,
+                aimPitch: pitch, aimYaw: yaw,
+                dist: 30,
+                focal: 50,
+                name: currentTool === 'light'
+                    ? '灯光' + (markers.filter(function(x){return x.type==='light'}).length + 1)
+                    : '机位' + (markers.filter(function(x){return x.type==='camera'}).length + 1)
+            };
+            markers.push(m);
+            currentTool = null;
+            document.querySelectorAll('.tool-btn').forEach(function(b) { b.classList.remove('active'); });
+            cursorProp.style.display = 'none';
+            addHotspot(m);
+            selectMarker(m.id);
+            updatePseudoMap();
+            updatePreview();
+        }
+
+        // ======== 添加热点 ========
+
+        function addHotspot(marker) {
+            if (!viewer) return;
+            viewer.addHotSpot({
+                id: marker.id, pitch: marker.pitch, yaw: marker.yaw,
+                type: 'info', cssClass: 'marker-hotspot',
+                createTooltipFunc: function(div) {
+                    var scene = document.createElement('div');
+                    scene.className = 'm-scene msc-' + marker.id;
+
+                    // 3D 旋转层
+                    var obj = document.createElement('div');
+                    obj.className = 'm-3d m3d-' + marker.id;
+                    obj.innerHTML = marker.type === 'light' ? create3DLight() : create3DCamera();
+                    if (marker.type === 'camera') {
+                        if (typeof marker.aimPitch !== 'number') marker.aimPitch = marker.pitch;
+                        if (typeof marker.aimYaw !== 'number') marker.aimYaw = marker.yaw;
+                        if (typeof marker.dist !== 'number') marker.dist = 30;
+                        marker.rx = marker.aimPitch;
+                        marker.ry = normDeg(marker.yaw - marker.aimYaw);
+                    }
+                    var initScale = marker.type === 'camera'
+                        ? (0.72 + (Math.max(3, Math.min(48, (typeof marker.dist === 'number' ? marker.dist : 30))) - 3) / 45 * 0.65)
+                        : 1;
+                    obj.style.transform = 'translateZ(0.1px) rotateX(' + marker.rx + 'deg) rotateY(' + marker.ry + 'deg) rotateZ(' + marker.rz + 'deg) scale(' + initScale.toFixed(3) + ')';
+
+                    // 标签
+                    var label = document.createElement('div');
+                    label.className = 'm-label';
+                    label.textContent = marker.name;
+
+                    // 删除按钮
+                    var del = document.createElement('div');
+                    del.className = 'm-del';
+                    del.textContent = '×';
+                    del.addEventListener('click', function(e) { e.stopPropagation(); deleteMarker(marker.id); });
+
+                    scene.appendChild(obj);
+                    scene.appendChild(label);
+                    scene.appendChild(del);
+                    div.appendChild(scene);
+
+                    // 拖拽交互
+                    obj.addEventListener('mousedown', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        if (e.metaKey || e.ctrlKey) {
+                            // Command/Ctrl+拖拽 → 移动位置
+                            startMove(marker);
+                        } else {
+                            // 普通拖拽 → 旋转
+                            isDragging = true;
+                            dragMarkerId = marker.id;
+                            dragStartX = e.clientX;
+                            dragStartY = e.clientY;
+                            dragSRX = marker.rx;
+                            dragSRY = marker.ry;
+                            dragSRZ = marker.rz;
+                            dragAimPitch = (typeof marker.aimPitch === 'number') ? marker.aimPitch : marker.pitch;
+                            dragAimYaw = (typeof marker.aimYaw === 'number') ? marker.aimYaw : marker.yaw;
+                            dragShift = e.shiftKey;
+                        }
+                        selectMarker(marker.id);
+                    });
+
+                    obj.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        selectMarker(marker.id);
+                    });
+                }
+            });
+        }
+
+        // ======== 选中 / 取消 ========
+
+        function selectMarker(id) {
+            document.querySelectorAll('.m-scene.selected').forEach(function(el) { el.classList.remove('selected'); });
+            selectedId = id;
+            var sc = document.querySelector('.msc-' + id);
+            if (sc) sc.classList.add('selected');
+            var m = markers.find(function(x) { return x.id === id; });
+            if (m) {
+                renderPanel(m);
+                if (m.type === 'camera') {
+                    shootState.yaw = normDeg(typeof m.aimYaw === 'number' ? m.aimYaw : m.yaw);
+                    shootState.pitch = Math.max(-89, Math.min(89, typeof m.aimPitch === 'number' ? m.aimPitch : m.pitch));
+                    shootState.focal = typeof m.focal === 'number' ? m.focal : 50;
+                }
+                if (currentMode === 'shoot') updatePreview();
+            }
+            updatePseudoMap();
+        }
+
+        function deselectMarker() {
+            document.querySelectorAll('.m-scene.selected').forEach(function(el) { el.classList.remove('selected'); });
+            selectedId = null;
+            ctrlPanel.classList.remove('active');
+            updatePseudoMap();
+            if (currentMode === 'shoot') updatePreview();
+        }
+
+        function updatePseudoMap() {
+            // 3D 虚拟空间已移除，保留空函数避免旧调用报错。
+        }
+
+        // ======== 控制面板 ========
+
+        function renderPanel(m) {
+            var axes = [
+                { key: 'rx', label: '俯仰', color: '#FF8A80', axis: 'X', step: 10 },
+                { key: 'ry', label: '偏航', color: '#80D8FF', axis: 'Y', step: 15 },
+                { key: 'rz', label: '横滚', color: '#B9F6CA', axis: 'Z', step: 15 }
+            ];
+            if (m.type === 'camera') {
+                axes.push({ key: 'dist', label: '距离', color: '#FFD180', axis: 'R', step: 5, unit: 'm' });
+            }
+            var html = '<span class="ctrl-name">' + m.name + '</span>';
+            axes.forEach(function(a) {
+                var val = typeof m[a.key] === 'number' ? m[a.key] : 0;
+                var suffix = a.unit || '°';
+                html += '<div class="ctrl-axis">' +
+                    '<label style="color:' + a.color + '">' + a.axis + '</label>' +
+                    '<button class="ctrl-btn" onclick="adjAxis(\'' + m.id + '\',\'' + a.key + '\',' + (-a.step) + ')">−</button>' +
+                    '<span class="axis-val">' + Math.round(val) + suffix + '</span>' +
+                    '<button class="ctrl-btn" onclick="adjAxis(\'' + m.id + '\',\'' + a.key + '\',' + a.step + ')">+</button>' +
+                    '<label>' + a.label + '</label></div>';
+            });
+            html += '<div class="ctrl-hint">拖动=俯仰+偏航<br>Shift+拖=横滚<br>⌘+拖=移动位置</div>';
+            html += '<button class="ctrl-btn del" onclick="deleteMarker(\'' + m.id + '\')" title="删除">×</button>';
+            ctrlPanel.innerHTML = html;
+            ctrlPanel.classList.add('active');
+        }
+
+        function adjAxis(id, axis, delta) {
+            var m = markers.find(function(x) { return x.id === id; });
+            if (!m) return;
+            if (axis === 'rx') m.rx = Math.max(-90, Math.min(90, m.rx + delta));
+            else if (axis === 'dist') m.dist = Math.max(3, Math.min(48, (typeof m.dist === 'number' ? m.dist : 30) + delta));
+            else m[axis] = ((m[axis] + delta) % 360 + 360) % 360;
+            if (m.type === 'camera') {
+                m.aimPitch = m.rx;
+                m.aimYaw = normDeg(m.yaw - m.ry);
+            }
+            applyTransform(m);
+            renderPanel(m);
+            updatePseudoMap();
+            updatePreview();
+        }
+
+        // ======== 摄影机预览 ========
+
+        function focalToHfov(mm) {
+            return 2 * Math.atan(36 / (2 * mm)) * 180 / Math.PI;
+        }
+
+        function updatePreview() {
+            if (currentMode !== 'shoot') {
+                document.getElementById('camPreview').classList.remove('active');
+                return;
+            }
+            var panel = document.getElementById('camPreview');
+            panel.classList.add('active');
+            shootState.focal = Math.max(14, Math.min(200, shootState.focal));
+            shootState.pitch = Math.max(-89, Math.min(89, shootState.pitch));
+            shootState.yaw = normDeg(shootState.yaw);
+            document.getElementById('focalVal').textContent = Math.round(shootState.focal) + 'mm';
+            var angleVal = document.getElementById('angleVal');
+            if (angleVal) angleVal.textContent = 'Y:' + Math.round(shootState.yaw) + '° P:' + Math.round(shootState.pitch) + '°';
+            var hudFocal = document.getElementById('hudFocal');
+            var hudAngles = document.getElementById('hudAngles');
+            if (hudFocal) hudFocal.textContent = Math.round(shootState.focal) + 'mm';
+            if (hudAngles) hudAngles.textContent = 'Y:' + Math.round(shootState.yaw) + '° P:' + Math.round(shootState.pitch) + '°';
+            var knob = document.getElementById('zoomWheel');
+            if (knob) {
+                var deg = -135 + ((Math.max(14, Math.min(200, shootState.focal)) - 14) / 186) * 270;
+                knob.style.transform = 'rotate(' + deg + 'deg)';
+            }
+            applyFrameWindow();
+            updateFrameButtons();
+
+            var hfov = focalToHfov(shootState.focal || 50);
+            var lookPitch = shootState.pitch;
+            var lookYaw = shootState.yaw;
+
+            if (!previewViewer) {
+                previewViewer = pannellum.viewer('previewPano', {
+                    type: 'equirectangular', panorama: currentPanoUrl,
+                    autoLoad: true, showControls: false,
+                    mouseZoom: false, draggable: false,
+                    hfov: hfov, pitch: lookPitch, yaw: lookYaw
+                });
+                setTimeout(function() {
+                    try { previewViewer.resize(); } catch(e) {}
+                    try { previewViewer.lookAt(lookPitch, lookYaw, hfov, 0); } catch(e) {}
+                    applyFrameWindow();
+                }, 60);
+            } else {
+                try { previewViewer.resize(); } catch(e) {}
+                try { previewViewer.lookAt(lookPitch, lookYaw, hfov, 0); } catch(e) {}
+                applyFrameWindow();
+            }
+        }
+
+        function closePreview() {
+            setMode('panorama');
+        }
+
+        function togglePanoPanel(forceOpen) {
+            var panel = document.getElementById('panoPanel');
+            if (!panel) return;
+            var upscalePanel = document.getElementById('upscalePanel');
+            if (typeof forceOpen === 'boolean') {
+                panel.classList.toggle('active', forceOpen);
+            } else {
+                panel.classList.toggle('active');
+            }
+            if (panel.classList.contains('active') && upscalePanel) {
+                upscalePanel.classList.remove('active');
+            }
+        }
+
+        function setPanoBadge(type, text) {
+            var badge = document.getElementById('panoBadge');
+            if (!badge) return;
+            badge.classList.remove('running', 'success', 'error');
+            if (type === 'running' || type === 'success' || type === 'error') {
+                badge.classList.add(type);
+            }
+            badge.textContent = text || '待处理';
+        }
+
+        function setPanoStatus(text, type) {
+            var el = document.getElementById('panoStatus');
+            if (!el) return;
+            el.textContent = text || '';
+            el.classList.remove('ok', 'error');
+            if (type === 'ok') el.classList.add('ok');
+            if (type === 'error') el.classList.add('error');
+        }
+
+        function setPanoRenderingState() {
+            setPanoBadge('running', '生成中');
+            setPanoStatus('正在渲染全景图，请稍候...', 'ok');
+        }
+
+        function appendPanoDebug(message, extra) {
+            var ts = new Date();
+            var stamp = ts.toTimeString().slice(0, 8);
+            var line = '[' + stamp + '] ' + String(message || '');
+            if (typeof extra !== 'undefined') {
+                try {
+                    var raw = typeof extra === 'string' ? extra : JSON.stringify(extra);
+                    if (raw && raw.length > 520) raw = raw.slice(0, 520) + ' ...';
+                    line += '\n' + raw;
+                } catch (e) {}
+            }
+            panoDebugLines.push(line);
+            if (panoDebugLines.length > panoDebugMaxLines) {
+                panoDebugLines = panoDebugLines.slice(panoDebugLines.length - panoDebugMaxLines);
+            }
+            var box = document.getElementById('panoDebugLog');
+            if (box) {
+                box.textContent = panoDebugLines.join('\n\n');
+                box.scrollTop = box.scrollHeight;
+            }
+        }
+
+        function togglePanoDebug(forceOpen) {
+            var box = document.getElementById('panoDebugLog');
+            if (!box) return;
+            if (typeof forceOpen === 'boolean') {
+                box.classList.toggle('show', forceOpen);
+            } else {
+                box.classList.toggle('show');
+            }
+        }
+
+        function refreshPanoResultActions() {
+            var wrap = document.getElementById('panoResultWrap');
+            var applyBtn = document.getElementById('btnApplyOnResult');
+            var downloadBtn = document.getElementById('btnDownloadOnResult');
+            var has = !!panoFinalDataUrl;
+            if (wrap) wrap.classList.toggle('has-image', has);
+            if (applyBtn) applyBtn.disabled = !has;
+            if (downloadBtn) downloadBtn.disabled = !has;
+        }
+
+        function setPanoGenMode(mode) {
+            panoGenMode = mode === 'image' ? 'image' : 'text';
+            var textBtn = document.getElementById('btnPanoModeText');
+            var imageBtn = document.getElementById('btnPanoModeImage');
+            var uploadBox = document.getElementById('panoUploadBox');
+            if (textBtn) {
+                textBtn.classList.toggle('active', panoGenMode === 'text');
+                textBtn.classList.toggle('secondary', panoGenMode !== 'text');
+            }
+            if (imageBtn) {
+                imageBtn.classList.toggle('active', panoGenMode === 'image');
+                imageBtn.classList.toggle('secondary', panoGenMode !== 'image');
+            }
+            if (uploadBox) uploadBox.classList.toggle('active', panoGenMode === 'image');
+        }
+
+        function triggerPanoImageUpload() {
+            var input = document.getElementById('panoImageFileInput');
+            if (input) input.click();
+        }
+
+        function showPanoPreview(id, url) {
+            var img = document.getElementById(id);
+            if (!img) return;
+            if (url) {
+                img.src = url;
+                img.classList.add('show');
+            } else {
+                img.removeAttribute('src');
+                img.classList.remove('show');
+            }
+            if (id === 'panoFinalPreview') refreshPanoResultActions();
+        }
+
+        function useCurrentPanoAsPanoInput() {
+            if (!currentPanoUrl) {
+                setPanoStatus('当前没有可用图片。', 'error');
+                return;
+            }
+            setPanoStatus('已使用当前图片作为输入。', 'ok');
+        }
+
+        function extractTaskId(payload) {
+            if (!payload || typeof payload !== 'object') return '';
+            return payload.task_id ||
+                payload.id_task ||
+                payload.id ||
+                (payload.data && (payload.data.task_id || payload.data.id)) ||
+                (payload.request_info && (payload.request_info.id_task || payload.request_info.task_id)) ||
+                (payload.data && payload.data.task && (payload.data.task.task_id || payload.data.task.id)) ||
+                '';
+        }
+
+        function normalizeUrlString(url) {
+            return String(url || '').trim().replace(/[),.;]+$/g, '');
+        }
+
+        function isCallbackOrNoiseUrl(url) {
+            var u = normalizeUrlString(url);
+            if (!u) return true;
+            if (!/^https?:\/\//i.test(u)) return true;
+            var callbackBase = String(AIGC_CALLBACK_URL || '').trim().replace(/\/+$/g, '');
+            var current = u.replace(/\/+$/g, '');
+            if (callbackBase && (current === callbackBase || current.indexOf(callbackBase + '/') === 0)) return true;
+            if (/\/ima\/images\/ima_watermark/i.test(u)) return true;
+            return false;
+        }
+
+        function looksLikeImageUrl(url) {
+            var u = normalizeUrlString(url).toLowerCase();
+            if (!u) return false;
+            if (/\.(png|jpe?g|webp|gif|bmp|avif|heic)(\?|$)/i.test(u)) return true;
+            if (u.indexOf('/src/d/') >= 0) return true;
+            if (u.indexOf('/upload/') >= 0) return true;
+            return false;
+        }
+
+        function uniqueUrls(urls) {
+            var out = [];
+            var seen = {};
+            (urls || []).forEach(function(raw) {
+                var u = normalizeUrlString(raw);
+                if (!u || seen[u]) return;
+                seen[u] = true;
+                out.push(u);
+            });
+            return out;
+        }
+
+        function extractAllHttpUrls(payload) {
+            var out = [];
+            var seen = {};
+            function push(url) {
+                var u = normalizeUrlString(url);
+                if (!u || !/^https?:\/\//i.test(u)) return;
+                if (seen[u]) return;
+                seen[u] = true;
+                out.push(u);
+            }
+            function walk(v) {
+                if (!v) return;
+                if (typeof v === 'string') {
+                    var matches = v.match(/https?:\/\/[^\s"'\\]+/ig);
+                    if (matches && matches.length) {
+                        for (var m = 0; m < matches.length; m += 1) push(matches[m]);
+                    }
+                    return;
+                }
+                if (Array.isArray(v)) {
+                    for (var i = 0; i < v.length; i += 1) walk(v[i]);
+                    return;
+                }
+                if (typeof v === 'object') {
+                    var direct = [v.url, v.image, v.image_url, v.output, v.result, v.data, v.output_url, v.output_image, v.images];
+                    for (var d = 0; d < direct.length; d += 1) walk(direct[d]);
+                    var keys = Object.keys(v);
+                    for (var k = 0; k < keys.length; k += 1) {
+                        var key = keys[k];
+                        if (key === 'prompt' || key === 'parameters' || key === 'input') continue;
+                        walk(v[key]);
+                    }
+                }
+            }
+            walk(payload);
+            return out;
+        }
+
+        function extractStructuredResultImageUrls(payload) {
+            var out = [];
+            function push(url, contentType) {
+                var u = normalizeUrlString(url);
+                if (!u || isCallbackOrNoiseUrl(u)) return;
+                var ct = String(contentType || '').toLowerCase();
+                if (ct.indexOf('image/') === 0 || looksLikeImageUrl(u)) {
+                    out.push(u);
+                }
+            }
+            function walk(v, keyHint) {
+                if (!v) return;
+                if (Array.isArray(v)) {
+                    for (var i = 0; i < v.length; i += 1) walk(v[i], keyHint);
+                    return;
+                }
+                if (typeof v !== 'object') return;
+                var lowerHint = String(keyHint || '').toLowerCase();
+                if (typeof v.url === 'string' && (lowerHint.indexOf('result') >= 0 || lowerHint.indexOf('output') >= 0 || lowerHint.indexOf('image') >= 0 || lowerHint === 'results')) {
+                    push(v.url, v.content_type);
+                }
+                var directKeys = ['url', 'image', 'image_url', 'output', 'output_url', 'output_image', 'result_url', 'resource_url'];
+                for (var dk = 0; dk < directKeys.length; dk += 1) {
+                    var k = directKeys[dk];
+                    if (typeof v[k] === 'string' && (lowerHint.indexOf('result') >= 0 || lowerHint.indexOf('output') >= 0 || lowerHint.indexOf('image') >= 0 || k !== 'url')) {
+                        push(v[k], v.content_type);
+                    }
+                }
+                var keys = Object.keys(v);
+                for (var j = 0; j < keys.length; j += 1) {
+                    var key = keys[j];
+                    if (key === 'prompt' || key === 'parameters' || key === 'input' || key === 'callback_url' || key === 'watermark_img') continue;
+                    walk(v[key], key);
+                }
+            }
+            walk(payload, '');
+            return uniqueUrls(out);
+        }
+
+        function parseCallbackInputToImageUrl(text) {
+            var all = parseCallbackInputToImageUrls(text);
+            return all[0] || '';
+        }
+
+        function parseCallbackInputToImageUrls(text) {
+            var raw = String(text || '').trim();
+            if (!raw) return [];
+            if (/^https?:\/\//i.test(raw)) {
+                var direct = normalizeUrlString(raw);
+                return isCallbackOrNoiseUrl(direct) ? [] : [direct];
+            }
+            try {
+                var parsed = JSON.parse(raw);
+                var structured = extractStructuredResultImageUrls(parsed);
+                if (structured.length) return structured;
+                var fallbackParsed = extractAllHttpUrls(parsed).filter(function(u) {
+                    return !isCallbackOrNoiseUrl(u) && looksLikeImageUrl(u);
+                });
+                return uniqueUrls(fallbackParsed);
+            } catch (e) {
+                var m = raw.match(/https?:\/\/[^\s"'\\]+/ig) || [];
+                var fallbackRaw = m.filter(function(u) {
+                    return !isCallbackOrNoiseUrl(u) && looksLikeImageUrl(u);
+                });
+                return uniqueUrls(fallbackRaw);
+            }
+        }
+
+        function closePanoStep1Picker() {
+            panoWaitingStep1Pick = false;
+            panoStep1PickUrls = [];
+            panoStep1PickPayloadText = '';
+            var wrap = document.getElementById('panoStep1Picker');
+            var grid = document.getElementById('panoStep1PickerGrid');
+            if (grid) grid.innerHTML = '';
+            if (wrap) wrap.classList.remove('show');
+        }
+
+        async function continuePanoStep1BySelectedUrl(url, payloadText) {
+            var step1Input = document.getElementById('panoStep1CallbackInput');
+            if (step1Input) step1Input.value = url || payloadText || '';
+            appendPanoDebug('已选中第1步图片并继续', { selected_url: url });
+            await preparePanoHoleByStep1Result();
+            if (!panoHoleDataUrl) return;
+            await submitPanoFillTask();
+        }
+
+        function choosePanoStep1Image(index) {
+            var idx = Number(index);
+            if (!Number.isFinite(idx) || idx < 0 || idx >= panoStep1PickUrls.length) return;
+            var selected = panoStep1PickUrls[idx];
+            closePanoStep1Picker();
+            continuePanoStep1BySelectedUrl(selected, panoStep1PickPayloadText).catch(function(err) {
+                setPanoBadge('error', '异常');
+                setPanoStatus('选择后继续处理失败：' + (err && err.message ? err.message : err), 'error');
+                appendPanoDebug('选择后继续处理失败', err && err.message ? err.message : String(err));
+            });
+        }
+
+        function openPanoStep1Picker(urls, payloadText) {
+            var wrap = document.getElementById('panoStep1Picker');
+            var grid = document.getElementById('panoStep1PickerGrid');
+            if (!wrap || !grid) return;
+            panoWaitingStep1Pick = true;
+            panoStep1PickUrls = Array.isArray(urls) ? urls.slice() : [];
+            panoStep1PickPayloadText = String(payloadText || '');
+            grid.innerHTML = '';
+            panoStep1PickUrls.forEach(function(url, idx) {
+                var item = document.createElement('div');
+                item.className = 'pano-pick-item';
+                item.innerHTML =
+                    '<img src="' + url + '" alt="候选图' + (idx + 1) + '">' +
+                    '<button class="btn" onclick="choosePanoStep1Image(' + idx + ')">使用这张（#' + (idx + 1) + '）</button>';
+                grid.appendChild(item);
+            });
+            wrap.classList.add('show');
+        }
+
+        async function handlePanoCallbackPayload(payload) {
+            var text = typeof payload === 'string' ? payload : JSON.stringify(payload || {});
+            var urls = parseCallbackInputToImageUrls(text);
+            appendPanoDebug('收到回调', {
+                task_id: extractTaskId(payload),
+                urls_count: urls.length,
+                stage: panoHoleDataUrl ? 'step2' : 'step1'
+            });
+            if (!urls.length) {
+                setPanoStatus('生成失败：未解析到结果图。', 'error');
+                appendPanoDebug('回调未解析到URL', text);
+                return;
+            }
+            if (!panoHoleDataUrl) {
+                if (urls.length > 1) {
+                    setPanoBadge('running', '待选择');
+                    setPanoStatus('请选择一个用于渲染全景图的结果。', 'ok');
+                    appendPanoDebug('第1步多图回调，等待用户选择', urls);
+                    openPanoStep1Picker(urls, text);
+                    return;
+                }
+                await continuePanoStep1BySelectedUrl(urls[0], text);
+            } else {
+                var step2Input = document.getElementById('panoStep2CallbackInput');
+                if (step2Input) step2Input.value = urls[0] || text;
+                await composePanoFinalByFillResult();
+            }
+        }
+
+        function loadImageByUrl(url) {
+            return new Promise(function(resolve, reject) {
+                var img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = function() { resolve(img); };
+                img.onerror = function() { reject(new Error('图片加载失败：' + url)); };
+                img.src = url;
+            });
+        }
+
+        function normalizeToPanorama2to1Canvas(img) {
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (!w || !h) throw new Error('结果图尺寸异常');
+            var targetW = w;
+            var targetH = h;
+            var ratio = w / h;
+            if (ratio >= 2) {
+                targetH = h;
+                targetW = Math.max(2, Math.floor(targetH * 2));
+            } else {
+                targetW = w;
+                targetH = Math.max(1, Math.floor(targetW / 2));
+            }
+            if (targetW % 2 !== 0) targetW -= 1;
+            if (targetW < 2 || targetH < 1) throw new Error('结果图尺寸异常');
+            var sx = Math.max(0, Math.floor((w - targetW) / 2));
+            var sy = Math.max(0, Math.floor((h - targetH) / 2));
+            var out = document.createElement('canvas');
+            out.width = targetW;
+            out.height = targetH;
+            var ctx = out.getContext('2d');
+            ctx.drawImage(img, sx, sy, targetW, targetH, 0, 0, targetW, targetH);
+            return out;
+        }
+
+        function normalizeToSquareCanvas(img) {
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (!w || !h) throw new Error('补图尺寸异常');
+            var side = Math.min(w, h);
+            var sx = Math.floor((w - side) / 2);
+            var sy = Math.floor((h - side) / 2);
+            var out = document.createElement('canvas');
+            out.width = side;
+            out.height = side;
+            var ctx = out.getContext('2d');
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, side, side);
+            return out;
+        }
+
+        function buildStep1Prompt(basePrompt, mode) {
+            var p = String(basePrompt || '').trim();
+            var prefix = '';
+            if (mode === 'image') {
+                prefix = 'Based on the reference image scene, generate a 360-degree panoramic view that preserves the environment layout, perspective, and visual style';
+            }
+            var head = [prefix, p].filter(Boolean).join(', ');
+            if (!head) return PANO_PROMPT_SUFFIX;
+            if (head.indexOf(PANO_PROMPT_SUFFIX) >= 0) return head;
+            return head + ', ' + PANO_PROMPT_SUFFIX;
+        }
+
+        function clearPanoCallbackPolling() {
+            if (panoCallbackPollTimer) {
+                clearInterval(panoCallbackPollTimer);
+                panoCallbackPollTimer = null;
+            }
+        }
+
+        async function pollPanoCallbackOnce() {
+            if (panoWaitingStep1Pick) return;
+            var url = 'http://127.0.0.1:22356/latest?after_id=' + encodeURIComponent(String(panoLastCallbackId || 0));
+            var resp = await fetch(url, { method: 'GET' });
+            if (!resp.ok) return;
+            var data = await resp.json();
+            var item = data && data.item;
+            if (!item || !item.id || !item.payload) return;
+            panoLastCallbackId = Number(item.id) || panoLastCallbackId;
+            var wasStep2 = !!panoHoleDataUrl;
+            var taskId = extractTaskId(item.payload) || '';
+            var expectId = panoHoleDataUrl ? panoPendingStep2TaskId : panoPendingStep1TaskId;
+            if (expectId && taskId && expectId !== taskId) {
+                appendPanoDebug('忽略非当前任务回调', { task_id: taskId, expect_id: expectId });
+                return;
+            }
+            appendPanoDebug('处理回调队列项', { callback_id: item.id, task_id: taskId || 'unknown' });
+            await handlePanoCallbackPayload(item.payload);
+            if (!wasStep2 && panoHoleDataUrl) {
+                panoPendingStep1TaskId = '';
+            } else if (wasStep2 && panoFinalDataUrl) {
+                panoPendingStep2TaskId = '';
+            }
+            if (!panoPendingStep1TaskId && !panoPendingStep2TaskId) {
+                clearPanoCallbackPolling();
+            }
+        }
+
+        function ensurePanoCallbackPolling() {
+            if (panoCallbackPollTimer) return;
+            panoCallbackPollTimer = setInterval(function() {
+                pollPanoCallbackOnce().catch(function() {});
+            }, 1800);
+            pollPanoCallbackOnce().catch(function() {});
+        }
+
+        async function syncPanoCallbackCursor() {
+            try {
+                var resp = await fetch('http://127.0.0.1:22356/cursor', { method: 'GET' });
+                if (!resp.ok) return;
+                var data = await resp.json();
+                panoLastCallbackId = Number((data && data.last_id) || 0) || 0;
+            } catch (e) {}
+        }
+
+        async function createAigcTask(options) {
+            var body = {
+                tenant_id: AIGC_TENANT_ID,
+                user_id: AIGC_USER_ID,
+                app_id: AIGC_APP_ID,
+                app_kind: AIGC_APP_KIND,
+                app_name: PANO_APP_NAME,
+                aigc_category: options.aigc_category,
+                callback_url: AIGC_CALLBACK_URL,
+                watermark: 0,
+                watermark_img: 'https://ima.esxscloud.com/ima/images/ima_watermark_1.png',
+                model_version_id: options.model_version_id,
+                input_images: options.input_images || [''],
+                parameters: options.parameters || {}
+            };
+            var resp = await fetch(AIGC_CREATE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            var data = await resp.json();
+            if (!resp.ok || (data && data.code && data.code !== 200)) {
+                throw new Error((data && (data.message || data.msg || JSON.stringify(data))) || ('任务创建失败，HTTP ' + resp.status));
+            }
+            return data;
+        }
+
+        async function runAiGenerate() {
+            panoFinalDataUrl = '';
+            panoStep1ImageUrl = '';
+            panoStep1SwappedDataUrl = '';
+            panoHoleDataUrl = '';
+            panoPendingStep1TaskId = '';
+            panoPendingStep2TaskId = '';
+            clearPanoCallbackPolling();
+            closePanoStep1Picker();
+            showPanoPreview('panoFinalPreview', '');
+            appendPanoDebug('开始新一轮AI生成', { mode: panoGenMode });
+            await syncPanoCallbackCursor();
+            submitPanoStep1Task();
+        }
+
+        async function submitPanoStep1Task() {
+            var promptEl = document.getElementById('panoPromptInput');
+            var runBtn = document.getElementById('btnRunAiGenerate');
+            if (!promptEl || !runBtn) return;
+            var src = currentPanoUrl;
+            var fullPrompt = buildStep1Prompt(promptEl.value || '', panoGenMode);
+            var category = 'text_to_image';
+            var inputImages = [''];
+            if (panoGenMode === 'image') {
+                var imageInput = panoUploadDataUrl || '';
+                if (!imageInput) {
+                    imageInput = (!src || /^blob:/i.test(src)) ? '' : src;
+                }
+                if (!imageInput) {
+                    setPanoStatus('图生模式请先上传参考图，或先加载可访问URL图片。', 'error');
+                    return;
+                }
+                category = 'image_to_image';
+                inputImages = [imageInput];
+            }
+            runBtn.disabled = true;
+            setPanoRenderingState();
+            appendPanoDebug('提交第1步任务', { category: category, input_count: inputImages.length, prompt: fullPrompt });
+            try {
+                var data = await createAigcTask({
+                    aigc_category: category,
+                    model_version_id: PANO_MODEL_VERSION_ID,
+                    input_images: inputImages,
+                    parameters: {
+                        prompt: fullPrompt
+                    }
+                });
+                var taskId = extractTaskId(data) || '（未返回task_id）';
+                panoPendingStep1TaskId = taskId && taskId !== '（未返回task_id）' ? taskId : '';
+                setPanoRenderingState();
+                appendPanoDebug('第1步提交成功', { task_id: taskId });
+                ensurePanoCallbackPolling();
+            } catch (err) {
+                setPanoBadge('error', '失败');
+                setPanoStatus('生成失败：' + (err && err.message ? err.message : err), 'error');
+                appendPanoDebug('第1步提交失败', err && err.message ? err.message : String(err));
+            } finally {
+                runBtn.disabled = false;
+            }
+        }
+
+        async function preparePanoHoleByStep1Result() {
+            var inputEl = document.getElementById('panoStep1CallbackInput');
+            if (!inputEl) return;
+            var step1Url = parseCallbackInputToImageUrl(inputEl.value);
+            if (!step1Url) {
+                setPanoStatus('生成失败：未解析到结果图 URL。', 'error');
+                return;
+            }
+            setPanoRenderingState();
+            appendPanoDebug('开始第1步结果处理', { step1_url: step1Url });
+            try {
+                var img = await loadImageByUrl(step1Url);
+                var panoBase = normalizeToPanorama2to1Canvas(img);
+                var w = panoBase.width;
+                var h = panoBase.height;
+
+                var swapped = document.createElement('canvas');
+                swapped.width = w;
+                swapped.height = h;
+                var sctx = swapped.getContext('2d');
+                var half = Math.floor(w / 2);
+                sctx.drawImage(panoBase, half, 0, w - half, h, 0, 0, w - half, h);
+                sctx.drawImage(panoBase, 0, 0, half, h, w - half, 0, half, h);
+                panoStep1SwappedDataUrl = swapped.toDataURL('image/png');
+                showPanoPreview('panoStep1Preview', panoStep1SwappedDataUrl);
+
+                var side = h; // 归一化后严格按 2:1，取高作为 1:1 边长
+                var squareX = Math.floor((w - side) / 2);
+                var square = document.createElement('canvas');
+                square.width = side;
+                square.height = side;
+                var qctx = square.getContext('2d');
+                qctx.drawImage(swapped, squareX, 0, side, side, 0, 0, side, side);
+
+                var hole = document.createElement('canvas');
+                hole.width = side;
+                hole.height = side;
+                var hctx = hole.getContext('2d');
+                hctx.drawImage(square, 0, 0);
+                var clearX = Math.floor(side / 3);
+                var clearW = Math.floor(side / 3);
+                hctx.clearRect(clearX, 0, clearW, side);
+                panoHoleDataUrl = hole.toDataURL('image/png');
+                showPanoPreview('panoHolePreview', panoHoleDataUrl);
+
+                panoStep1ImageUrl = step1Url;
+                setPanoRenderingState();
+                appendPanoDebug('第1步结果处理完成', { width: w, height: h, ratio: Number((w / h).toFixed(4)), hole_ready: !!panoHoleDataUrl });
+            } catch (err) {
+                setPanoBadge('error', '异常');
+                setPanoStatus('生成失败：' + (err && err.message ? err.message : err), 'error');
+                appendPanoDebug('第1步结果处理失败', err && err.message ? err.message : String(err));
+            }
+        }
+
+        async function submitPanoFillTask() {
+            var runBtn = document.getElementById('btnSubmitPanoFill');
+            if (!panoHoleDataUrl) {
+                setPanoStatus('生成失败：中间结果未准备好。', 'error');
+                return;
+            }
+            if (runBtn) runBtn.disabled = true;
+            setPanoRenderingState();
+            appendPanoDebug('提交第2步补图任务', { model: PANO_FILL_MODEL_VERSION_ID });
+            try {
+                var data = await createAigcTask({
+                    aigc_category: 'image_to_image',
+                    model_version_id: PANO_FILL_MODEL_VERSION_ID,
+                    input_images: [panoHoleDataUrl],
+                    parameters: {
+                        prompt: PANO_FILL_PROMPT
+                    }
+                });
+                var taskId = extractTaskId(data) || '（未返回task_id）';
+                panoPendingStep2TaskId = taskId && taskId !== '（未返回task_id）' ? taskId : '';
+                setPanoRenderingState();
+                appendPanoDebug('第2步提交成功', { task_id: taskId });
+                ensurePanoCallbackPolling();
+            } catch (err) {
+                setPanoBadge('error', '失败');
+                setPanoStatus('生成失败：' + (err && err.message ? err.message : err), 'error');
+                appendPanoDebug('第2步提交失败', err && err.message ? err.message : String(err));
+            } finally {
+                if (runBtn) runBtn.disabled = false;
+            }
+        }
+
+        async function composePanoFinalByFillResult() {
+            var inputEl = document.getElementById('panoStep2CallbackInput');
+            if (!inputEl) return;
+            if (!panoStep1SwappedDataUrl) {
+                setPanoStatus('生成失败：中间结果不存在。', 'error');
+                return;
+            }
+            var fillUrl = parseCallbackInputToImageUrl(inputEl.value);
+            if (!fillUrl) {
+                setPanoStatus('生成失败：未解析到结果图地址。', 'error');
+                return;
+            }
+            setPanoRenderingState();
+            appendPanoDebug('开始最终合成', { fill_url: fillUrl });
+            try {
+                var swappedImg = await loadImageByUrl(panoStep1SwappedDataUrl);
+                var fillImg = await loadImageByUrl(fillUrl);
+                var w = swappedImg.naturalWidth || swappedImg.width;
+                var h = swappedImg.naturalHeight || swappedImg.height;
+                var side = h;
+                var squareX = Math.floor((w - side) / 2);
+                var fillSquare = normalizeToSquareCanvas(fillImg);
+
+                var out = document.createElement('canvas');
+                out.width = w;
+                out.height = h;
+                var octx = out.getContext('2d');
+                octx.drawImage(swappedImg, 0, 0);
+                octx.drawImage(fillSquare, 0, 0, fillSquare.width, fillSquare.height, squareX, 0, side, side);
+                panoFinalDataUrl = out.toDataURL('image/png');
+                showPanoPreview('panoFinalPreview', panoFinalDataUrl);
+                panoPendingStep2TaskId = '';
+                clearPanoCallbackPolling();
+                setPanoBadge('success', '已完成');
+                setPanoStatus('最终全景已合成，可点击“应用到全景”。', 'ok');
+                appendPanoDebug('最终合成完成', { output_ready: true, width: w, height: h });
+            } catch (err) {
+                setPanoBadge('error', '异常');
+                setPanoStatus('合成失败：' + (err && err.message ? err.message : err), 'error');
+                appendPanoDebug('最终合成失败', err && err.message ? err.message : String(err));
+            }
+        }
+
+        function applyPanoFinalToViewer() {
+            if (!panoFinalDataUrl) {
+                setPanoStatus('还没有可应用的最终全景图。', 'error');
+                return;
+            }
+            loadImage(panoFinalDataUrl);
+            setPanoStatus('已应用最终全景图到主视图。', 'ok');
+            togglePanoPanel(false);
+        }
+
+        function downloadPanoFinalImage() {
+            if (!panoFinalDataUrl) {
+                setPanoStatus('还没有可下载的全景图。', 'error');
+                return;
+            }
+            var a = document.createElement('a');
+            a.href = panoFinalDataUrl;
+            a.download = '全景图_' + Date.now() + '.png';
+            a.click();
+            setPanoStatus('已开始下载全景图。', 'ok');
+        }
+
+        function toggleUpscalePanel(forceOpen) {
+            var panel = document.getElementById('upscalePanel');
+            if (!panel) return;
+            var panoPanel = document.getElementById('panoPanel');
+            if (typeof forceOpen === 'boolean') {
+                panel.classList.toggle('active', forceOpen);
+            } else {
+                panel.classList.toggle('active');
+            }
+            if (panel.classList.contains('active') && panoPanel) {
+                panoPanel.classList.remove('active');
+            }
+            if (panel.classList.contains('active') && upscaleProcessMode === 'aigc') {
+                fetchUpscaleModelOptions(false);
+            }
+        }
+
+        function setUpscaleStatus(text, type) {
+            var el = document.getElementById('upscaleStatus');
+            if (!el) return;
+            el.textContent = text || '';
+            el.classList.remove('ok', 'error');
+            if (type === 'ok') el.classList.add('ok');
+            if (type === 'error') el.classList.add('error');
+        }
+
+        function setUpscaleBadge(type, text) {
+            var badge = document.getElementById('upscaleBadge');
+            if (!badge) return;
+            badge.classList.remove('waiting', 'running', 'success', 'error');
+            badge.classList.add(type || 'waiting');
+            badge.textContent = text || '待处理';
+        }
+
+        function setUpscaleRunningUI(running, text) {
+            var btn = document.getElementById('btnRunUpscale');
+            if (!btn) return;
+            btn.disabled = !!running;
+            btn.textContent = running ? (text || '超清处理中...') : '开始超清';
+        }
+
+        function setUpscaleProgress(value) {
+            var fill = document.getElementById('upscaleProgressFill');
+            if (!fill) return;
+            var v = Math.max(0, Math.min(100, Math.round(value)));
+            fill.style.width = v + '%';
+        }
+
+        function setUpscaleSourceMode(mode) {
+            upscaleSourceMode = mode === 'upload' ? 'upload' : 'current';
+            var currentBtn = document.getElementById('btnSourceCurrent');
+            var uploadBtn = document.getElementById('btnSourceUpload');
+            var uploadBox = document.getElementById('upscaleUploadBox');
+            if (currentBtn) {
+                currentBtn.classList.toggle('active', upscaleSourceMode === 'current');
+                currentBtn.classList.toggle('secondary', upscaleSourceMode !== 'current');
+            }
+            if (uploadBtn) {
+                uploadBtn.classList.toggle('active', upscaleSourceMode === 'upload');
+                uploadBtn.classList.toggle('secondary', upscaleSourceMode !== 'upload');
+            }
+            if (uploadBox) uploadBox.classList.toggle('active', upscaleSourceMode === 'upload');
+        }
+
+        function setUpscaleProcessMode(mode) {
+            upscaleProcessMode = mode === 'aigc' ? 'aigc' : 'classic';
+            var classicBtn = document.getElementById('btnUpscaleModeClassic');
+            var aigcBtn = document.getElementById('btnUpscaleModeAigc');
+            var classicBlock = document.getElementById('upscaleClassicBlock');
+            var aigcBlock = document.getElementById('upscaleAigcBlock');
+            if (classicBtn) {
+                classicBtn.classList.toggle('active', upscaleProcessMode === 'classic');
+                classicBtn.classList.toggle('secondary', upscaleProcessMode !== 'classic');
+            }
+            if (aigcBtn) {
+                aigcBtn.classList.toggle('active', upscaleProcessMode === 'aigc');
+                aigcBtn.classList.toggle('secondary', upscaleProcessMode !== 'aigc');
+            }
+            if (classicBlock) classicBlock.classList.toggle('active', upscaleProcessMode === 'classic');
+            if (aigcBlock) aigcBlock.classList.toggle('active', upscaleProcessMode === 'aigc');
+            if (upscaleProcessMode === 'aigc') fetchUpscaleModelOptions(false);
+        }
+
+        function triggerUpscaleUpload() {
+            var fileInput = document.getElementById('upscaleFileInput');
+            if (fileInput) fileInput.click();
+        }
+
+        function parseModelListFromPayload(payload) {
+            var p = payload || {};
+            return (p.data && p.data.data && p.data.data.list) ||
+                (p.data && p.data.list) ||
+                p.list ||
+                [];
+        }
+
+        function isUpscaleCandidateModel(model) {
+            if (!model || model.status !== 'active') return false;
+            var id = String(model.id || model.model_id || '');
+            var categories = Array.isArray(model.categories) ? model.categories : [];
+            if (categories.indexOf('image_to_image') >= 0) return true;
+            return UPSCALE_SPECIAL_MODEL_IDS.indexOf(id) >= 0;
+        }
+
+        function inferUpscaleCategory(model) {
+            var categories = Array.isArray(model && model.categories) ? model.categories : [];
+            var preferred = ['image_to_image', 'img_super_resolution', 'img_enhange'];
+            for (var i = 0; i < preferred.length; i += 1) {
+                if (categories.indexOf(preferred[i]) >= 0) return preferred[i];
+            }
+            return 'image_to_image';
+        }
+
+        function upscaleModelDisplayName(model) {
+            var vendor = String(model.vendor_name || '').trim();
+            var mid = String(model.model_id || model.id || '').trim();
+            if (!vendor) return mid || '未命名模型';
+            return vendor + ' / ' + mid;
+        }
+
+        function pickHighestEnumValue(key, values) {
+            var list = (values || []).slice();
+            if (!list.length) return undefined;
+            var keyName = String(key || '').toLowerCase();
+            var textRank = ['ultra', 'best', 'max', 'highest', 'high', 'pro', 'hd', '4k', '8k', '1080p', 'large'];
+            if (typeof list[0] === 'number') {
+                return list.reduce(function(a, b) { return Number(a) > Number(b) ? a : b; });
+            }
+            var sorted = list.slice().sort(function(a, b) {
+                var sa = String(a).toLowerCase();
+                var sb = String(b).toLowerCase();
+                function score(v) {
+                    for (var i = 0; i < textRank.length; i += 1) {
+                        if (v.indexOf(textRank[i]) >= 0) return 100 - i;
+                    }
+                    return 0;
+                }
+                var ds = score(sb) - score(sa);
+                if (ds !== 0) return ds;
+                return String(sb).localeCompare(String(sa));
+            });
+            if (keyName === 'output_format') {
+                if (sorted.indexOf('png') >= 0) return 'png';
+            }
+            return sorted[0];
+        }
+
+        function pickKeepRatioEnumValue(values) {
+            var list = (values || []).map(function(v) { return String(v); });
+            var prefer = ['keep_ratio', 'keep-ratio', 'adaptive', 'auto', 'original', 'same_as_input', 'source', 'input'];
+            for (var i = 0; i < prefer.length; i += 1) {
+                for (var j = 0; j < list.length; j += 1) {
+                    if (list[j].toLowerCase() === prefer[i]) return list[j];
+                }
+            }
+            return undefined;
+        }
+
+        function isRatioSensitiveKey(key) {
+            var k = String(key || '').toLowerCase();
+            return k === 'aspect_ratio' ||
+                k === 'ratio' ||
+                k === 'size' ||
+                k === 'image_size' ||
+                k === 'resolution' ||
+                k === 'width' ||
+                k === 'height';
+        }
+
+        function buildUpscaleBestParams(model) {
+            var out = { prompt: UPSCALE_FIXED_PROMPT };
+            var schema = model && model.params_schema;
+            var props = schema && schema.properties;
+            if (!props || typeof props !== 'object') return out;
+            var keys = Object.keys(props);
+            for (var i = 0; i < keys.length; i += 1) {
+                var key = keys[i];
+                if (key === 'prompt' || key === 'negative_prompt') continue;
+                var rule = props[key] || {};
+                var typ = String(rule.type || '').toLowerCase();
+                var ratioSensitive = isRatioSensitiveKey(key);
+                if (key === 'n') {
+                    out[key] = 1;
+                    continue;
+                }
+                if (Array.isArray(rule.enum) && rule.enum.length) {
+                    if (ratioSensitive) {
+                        // 比例参数优先保持原图比例；若不支持则不传该参数，避免强制改比例
+                        var keepVal = pickKeepRatioEnumValue(rule.enum);
+                        if (typeof keepVal !== 'undefined') out[key] = keepVal;
+                        continue;
+                    }
+                    var enumVal = pickHighestEnumValue(key, rule.enum);
+                    if (typeof enumVal !== 'undefined') out[key] = enumVal;
+                    continue;
+                }
+                if (ratioSensitive) {
+                    // 无 keep_ratio/auto/original 的情况下，不传比例相关参数
+                    continue;
+                }
+                if ((typ === 'integer' || typ === 'number') && typeof rule.maximum === 'number') {
+                    out[key] = rule.maximum;
+                    continue;
+                }
+                if (typeof rule.default !== 'undefined') {
+                    out[key] = rule.default;
+                }
+            }
+            if (typeof out.output_format !== 'undefined') out.output_format = 'png';
+            return out;
+        }
+
+        function renderUpscaleModelOptions() {
+            var sel = document.getElementById('upscaleModelSelect');
+            if (!sel) return;
+            sel.innerHTML = '';
+            if (!upscaleModelOptions.length) {
+                var empty = document.createElement('option');
+                empty.value = '';
+                empty.textContent = '暂无可用模型';
+                sel.appendChild(empty);
+                return;
+            }
+            upscaleModelOptions.forEach(function(m) {
+                var op = document.createElement('option');
+                op.value = String(m.id || '');
+                op.textContent = upscaleModelDisplayName(m);
+                sel.appendChild(op);
+            });
+            sel.value = upscaleModelOptions[0].id;
+        }
+
+        async function fetchUpscaleModelOptions(force) {
+            if (upscaleModelsLoading) return;
+            if (upscaleModelsLoaded && !force) return;
+            upscaleModelsLoading = true;
+            var sel = document.getElementById('upscaleModelSelect');
+            if (sel) {
+                sel.innerHTML = '<option value="">加载模型中...</option>';
+            }
+            try {
+                var resp = await fetch(AIGC_MODEL_LIST_URL, { method: 'GET' });
+                var data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error((data && (data.message || data.msg)) || ('加载模型失败，HTTP ' + resp.status));
+                }
+                var list = parseModelListFromPayload(data);
+                var filtered = list.filter(isUpscaleCandidateModel);
+                filtered.sort(function(a, b) {
+                    var ao = Number(a.order || 0);
+                    var bo = Number(b.order || 0);
+                    return ao - bo;
+                });
+                upscaleModelOptions = filtered.map(function(m) {
+                    return {
+                        id: String(m.id || ''),
+                        model_id: String(m.model_id || ''),
+                        vendor_name: String(m.vendor_name || ''),
+                        categories: Array.isArray(m.categories) ? m.categories.slice() : [],
+                        params_schema: m.params_schema || {}
+                    };
+                }).filter(function(m) { return !!m.id; });
+                upscaleModelsLoaded = true;
+                renderUpscaleModelOptions();
+                setUpscaleStatus('模型列表已加载，已默认选择最高质量参数。', 'ok');
+            } catch (err) {
+                upscaleModelOptions = [];
+                renderUpscaleModelOptions();
+                setUpscaleStatus('模型列表加载失败：' + (err && err.message ? err.message : err), 'error');
+            } finally {
+                upscaleModelsLoading = false;
+            }
+        }
+
+        function startUpscaleProgressAnimation() {
+            var progress = 6;
+            setUpscaleProgress(progress);
+            if (upscaleProgressTimer) clearInterval(upscaleProgressTimer);
+            upscaleProgressTimer = setInterval(function() {
+                if (!upscaleRunning) return;
+                progress = Math.min(92, progress + (Math.random() * 8));
+                setUpscaleProgress(progress);
+            }, 700);
+        }
+
+        function stopUpscaleProgressAnimation(done) {
+            if (upscaleProgressTimer) {
+                clearInterval(upscaleProgressTimer);
+                upscaleProgressTimer = null;
+            }
+            setUpscaleProgress(done ? 100 : 0);
+        }
+
+        function setCompareResult(beforeUrl, afterUrl) {
+            var before = document.getElementById('compareBefore');
+            var after = document.getElementById('compareAfter');
+            var download = document.getElementById('compareDownload');
+            var slider = document.getElementById('compareSlider');
+            var divider = document.getElementById('compareDivider');
+            var overlay = document.getElementById('compareOverlay');
+            if (!before || !after || !download || !slider || !divider || !overlay) return;
+            before.src = beforeUrl;
+            after.src = afterUrl;
+            download.href = afterUrl;
+            slider.value = '50';
+            after.style.clipPath = 'inset(0 50% 0 0)';
+            after.style.webkitClipPath = 'inset(0 50% 0 0)';
+            divider.style.left = '50%';
+            overlay.classList.add('active');
+        }
+
+        function closeCompareOverlay() {
+            var overlay = document.getElementById('compareOverlay');
+            if (overlay) overlay.classList.remove('active');
+        }
+
+        function applyUpscaledToPanorama() {
+            if (!upscaleLatestResultUrl) {
+                setUpscaleStatus('还没有可应用的超清结果。', 'error');
+                return;
+            }
+            loadImage(upscaleLatestResultUrl);
+            setUpscaleStatus('已应用到全景，可以继续布置和查看。', 'ok');
+            closeCompareOverlay();
+        }
+
+        function clearUpscaleCallbackPolling() {
+            if (upscaleCallbackPollTimer) {
+                clearInterval(upscaleCallbackPollTimer);
+                upscaleCallbackPollTimer = null;
+            }
+        }
+
+        function clearUpscaleClassicPolling() {
+            if (upscalePollTimer) {
+                clearTimeout(upscalePollTimer);
+                upscalePollTimer = null;
+            }
+        }
+
+        async function syncUpscaleCallbackCursor() {
+            try {
+                var resp = await fetch('http://127.0.0.1:22356/cursor', { method: 'GET' });
+                if (!resp.ok) return;
+                var data = await resp.json();
+                upscaleLastCallbackId = Number((data && data.last_id) || 0) || 0;
+            } catch (e) {}
+        }
+
+        async function pollUpscaleCallbackOnce() {
+            var url = 'http://127.0.0.1:22356/latest?after_id=' + encodeURIComponent(String(upscaleLastCallbackId || 0));
+            var resp = await fetch(url, { method: 'GET' });
+            if (!resp.ok) return;
+            var data = await resp.json();
+            var item = data && data.item;
+            if (!item || !item.id || !item.payload) return;
+            upscaleLastCallbackId = Number(item.id) || upscaleLastCallbackId;
+            var payload = item.payload || {};
+            var taskId = extractTaskId(payload) || '';
+            if (upscalePendingTaskId && taskId && upscalePendingTaskId !== taskId) return;
+            var urls = parseCallbackInputToImageUrls(typeof payload === 'string' ? payload : JSON.stringify(payload || {}));
+            if (!urls.length) return;
+            upscaleRunning = false;
+            clearUpscaleCallbackPolling();
+            stopUpscaleProgressAnimation(true);
+            upscaleLatestResultUrl = urls[0];
+            setCompareResult(upscalePreviewSource || currentPanoUrl, upscaleLatestResultUrl);
+            setUpscaleStatus('已完成。', 'ok');
+            setUpscaleBadge('success', '已完成');
+            setUpscaleRunningUI(false);
+            upscalePendingTaskId = '';
+        }
+
+        function ensureUpscaleCallbackPolling() {
+            if (upscaleCallbackPollTimer) return;
+            upscaleCallbackPollTimer = setInterval(function() {
+                pollUpscaleCallbackOnce().catch(function() {});
+            }, 1800);
+            pollUpscaleCallbackOnce().catch(function() {});
+        }
+
+        function extractUpscaleJobId(payload) {
+            if (!payload || typeof payload !== 'object') return '';
+            return payload.job_id ||
+                payload.id ||
+                (payload.data && (payload.data.job_id || payload.data.id)) ||
+                (payload.data && payload.data.job && (payload.data.job.job_id || payload.data.job.id)) ||
+                (payload.result && (payload.result.job_id || payload.result.id)) ||
+                '';
+        }
+
+        function extractUpscaleJobStatus(payload) {
+            if (!payload || typeof payload !== 'object') return '';
+            var raw = payload.status ||
+                payload.state ||
+                (payload.data && (payload.data.status || payload.data.state)) ||
+                (payload.data && payload.data.job && (payload.data.job.status || payload.data.job.state)) ||
+                (payload.job && (payload.job.status || payload.job.state)) ||
+                '';
+            return String(raw || '').toLowerCase();
+        }
+
+        function extractUpscaleResultUrl(payload) {
+            var directCandidates = [
+                payload && payload.data && payload.data.job && payload.data.job.output_urls,
+                payload && payload.data && payload.data.output_urls,
+                payload && payload.output_urls,
+                payload && payload.data && payload.data.job && payload.data.job.output_url,
+                payload && payload.data && payload.data.output_url,
+                payload && payload.output_url
+            ];
+            for (var d = 0; d < directCandidates.length; d += 1) {
+                var direct = directCandidates[d];
+                if (Array.isArray(direct) && direct[0] && /^https?:\/\//i.test(direct[0])) return direct[0];
+                if (typeof direct === 'string' && /^https?:\/\//i.test(direct)) return direct;
+            }
+            return '';
+        }
+
+        function scheduleUpscalePoll(jobId, apiKey) {
+            clearUpscaleClassicPolling();
+            upscalePollTimer = setTimeout(function() {
+                pollUpscaleClassicJob(jobId, apiKey);
+            }, 3000);
+        }
+
+        async function pollUpscaleClassicJob(jobId, apiKey) {
+            try {
+                var resp = await fetch('https://api.vibess.app/api/v1/jobs/' + encodeURIComponent(jobId), {
+                    method: 'GET',
+                    headers: { 'X-API-Key': apiKey }
+                });
+                var data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error((data && (data.message || data.error)) || ('查询任务失败，HTTP ' + resp.status));
+                }
+                var status = extractUpscaleJobStatus(data);
+                if (/success|succeed|completed|done|finish/.test(status)) {
+                    upscaleRunning = false;
+                    var resultUrl = extractUpscaleResultUrl(data);
+                    if (!resultUrl) {
+                        stopUpscaleProgressAnimation(false);
+                        setUpscaleBadge('error', '失败');
+                        setUpscaleStatus('已完成，但未拿到结果图，请重试。', 'error');
+                        return;
+                    }
+                    stopUpscaleProgressAnimation(true);
+                    upscaleLatestResultUrl = resultUrl;
+                    setCompareResult(upscalePreviewSource || currentPanoUrl, resultUrl);
+                    setUpscaleStatus('已完成。', 'ok');
+                    setUpscaleBadge('success', '已完成');
+                    setUpscaleRunningUI(false);
+                    return;
+                }
+                if (/fail|error|cancel/.test(status)) {
+                    upscaleRunning = false;
+                    stopUpscaleProgressAnimation(false);
+                    setUpscaleBadge('error', '失败');
+                    setUpscaleRunningUI(false);
+                    setUpscaleStatus('处理失败，请重试。', 'error');
+                    return;
+                }
+                scheduleUpscalePoll(jobId, apiKey);
+            } catch (err) {
+                upscaleRunning = false;
+                stopUpscaleProgressAnimation(false);
+                setUpscaleBadge('error', '异常');
+                setUpscaleRunningUI(false);
+                setUpscaleStatus('轮询异常：' + (err && err.message ? err.message : err), 'error');
+            } finally {
+                if (!upscaleRunning) setUpscaleRunningUI(false);
+            }
+        }
+
+        function getUpscaleSourceInput() {
+            var sourceUrl = '';
+            if (upscaleSourceMode === 'upload') {
+                sourceUrl = upscaleUploadDataUrl;
+                upscalePreviewSource = upscaleUploadDataUrl;
+                if (!sourceUrl) {
+                    setUpscaleStatus('请先上传一张新图片。', 'error');
+                    return '';
+                }
+            } else {
+                sourceUrl = currentPanoUrl;
+                upscalePreviewSource = currentPanoUrl;
+                if (!sourceUrl || /^blob:/i.test(sourceUrl)) {
+                    setUpscaleStatus('当前图片是本地临时地址，请切换到“上传新图片”模式再开始。', 'error');
+                    return '';
+                }
+            }
+            return sourceUrl;
+        }
+
+        async function startUpscaleJob() {
+            if (upscaleRunning) return;
+            if (upscaleProcessMode === 'aigc') {
+                await startUpscaleAigcJob();
+            } else {
+                await startUpscaleClassicJob();
+            }
+        }
+
+        async function startUpscaleClassicJob() {
+            if (upscaleRunning) return;
+            var factorEl = document.getElementById('upscaleFactor');
+            var runBtn = document.getElementById('btnRunUpscale');
+            if (!factorEl || !runBtn) return;
+            var sourceUrl = getUpscaleSourceInput();
+            if (!sourceUrl) return;
+            var factor = factorEl.value || '4x';
+
+            upscaleRunning = true;
+            upscaleLatestResultUrl = '';
+            clearUpscaleCallbackPolling();
+            clearUpscaleClassicPolling();
+            closeCompareOverlay();
+            setUpscaleBadge('running', '处理中');
+            setUpscaleRunningUI(true, '提交中...');
+            setUpscaleStatus('处理中...', 'ok');
+            startUpscaleProgressAnimation();
+            toggleUpscalePanel(true);
+
+            try {
+                var resp = await fetch('https://api.vibess.app/api/v1/image/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-API-Key': UPSCALE_API_KEY
+                    },
+                    body: JSON.stringify({
+                        model: 'topaz-upscale',
+                        image_input: [sourceUrl],
+                        upscale_factor: factor,
+                        output_format: 'png'
+                    })
+                });
+                var data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error((data && (data.message || data.error)) || ('创建任务失败，HTTP ' + resp.status));
+                }
+                var jobId = extractUpscaleJobId(data);
+                if (!jobId) {
+                    throw new Error('创建任务成功，但响应里没有找到 job_id：' + JSON.stringify(data));
+                }
+                setUpscaleStatus('处理中...', 'ok');
+                setUpscaleBadge('running', '处理中');
+                setUpscaleRunningUI(true, '超清处理中...');
+                scheduleUpscalePoll(jobId, UPSCALE_API_KEY);
+            } catch (err) {
+                upscaleRunning = false;
+                stopUpscaleProgressAnimation(false);
+                setUpscaleBadge('error', '提交失败');
+                setUpscaleRunningUI(false);
+                setUpscaleStatus('提交任务失败：' + (err && err.message ? err.message : err), 'error');
+            }
+        }
+
+        async function startUpscaleAigcJob() {
+            if (upscaleRunning) return;
+            var modelEl = document.getElementById('upscaleModelSelect');
+            var runBtn = document.getElementById('btnRunUpscale');
+            if (!modelEl || !runBtn) return;
+            var sourceUrl = getUpscaleSourceInput();
+            if (!sourceUrl) return;
+
+            if (!upscaleModelsLoaded) {
+                await fetchUpscaleModelOptions(false);
+            }
+            var selectedModelId = String(modelEl.value || '').trim();
+            if (!selectedModelId) {
+                setUpscaleStatus('请先选择一个可用模型。', 'error');
+                return;
+            }
+            var model = upscaleModelOptions.find(function(m) { return m.id === selectedModelId; });
+            if (!model) {
+                setUpscaleStatus('模型不存在或已失效，请重新加载模型列表。', 'error');
+                return;
+            }
+            var aigcCategory = inferUpscaleCategory(model);
+            var params = buildUpscaleBestParams(model);
+
+            upscaleRunning = true;
+            upscaleLatestResultUrl = '';
+            upscalePendingTaskId = '';
+            clearUpscaleCallbackPolling();
+            clearUpscaleClassicPolling();
+            closeCompareOverlay();
+            setUpscaleBadge('running', '处理中');
+            setUpscaleRunningUI(true, '提交中...');
+            setUpscaleStatus('处理中...', 'ok');
+            startUpscaleProgressAnimation();
+            toggleUpscalePanel(true);
+
+            try {
+                await syncUpscaleCallbackCursor();
+                var data = await createAigcTask({
+                    aigc_category: aigcCategory,
+                    model_version_id: selectedModelId,
+                    input_images: [sourceUrl],
+                    parameters: params
+                });
+                var taskId = extractTaskId(data) || '';
+                upscalePendingTaskId = taskId;
+                setUpscaleStatus('处理中...', 'ok');
+                setUpscaleBadge('running', '处理中');
+                setUpscaleRunningUI(true, '超清处理中...');
+                ensureUpscaleCallbackPolling();
+            } catch (err) {
+                upscaleRunning = false;
+                stopUpscaleProgressAnimation(false);
+                setUpscaleBadge('error', '提交失败');
+                setUpscaleRunningUI(false);
+                setUpscaleStatus('提交任务失败：' + (err && err.message ? err.message : err), 'error');
+            }
+        }
+
+        function adjFocal(dir) { shootState.focal = Math.max(14, Math.min(200, (shootState.focal || 50) + dir)); updatePreview(); pushShootStateToCamera(); }
+        function adjShootYaw(delta) { shootState.yaw = normDeg((shootState.yaw || 0) + delta); updatePreview(); pushShootStateToCamera(); }
+        function adjShootPitch(delta) { shootState.pitch = Math.max(-89, Math.min(89, (shootState.pitch || 0) + delta)); updatePreview(); pushShootStateToCamera(); }
+
+        function takeShutter() {
+            if (currentMode !== 'shoot') {
+                alert('请先进入拍摄模式');
+                return;
+            }
+            var flash = document.getElementById('previewFlash');
+            if (flash) {
+                flash.classList.remove('active');
+                void flash.offsetWidth;
+                flash.classList.add('active');
+            }
+            var canvas = document.querySelector('#previewPano canvas');
+            if (!canvas) {
+                alert('预览画面还没准备好，请稍后再按快门');
+                return;
+            }
+            try {
+                var frame = document.getElementById('frameWindow');
+                var srcCanvas = canvas;
+                var outCanvas = document.createElement('canvas');
+                if (frame) {
+                    var crect = canvas.getBoundingClientRect();
+                    var frect = frame.getBoundingClientRect();
+                    var scaleX = canvas.width / crect.width;
+                    var scaleY = canvas.height / crect.height;
+                    var sx = Math.max(0, Math.floor((frect.left - crect.left) * scaleX));
+                    var sy = Math.max(0, Math.floor((frect.top - crect.top) * scaleY));
+                    var sw = Math.min(canvas.width - sx, Math.floor(frect.width * scaleX));
+                    var sh = Math.min(canvas.height - sy, Math.floor(frect.height * scaleY));
+                    outCanvas.width = Math.max(1, sw);
+                    outCanvas.height = Math.max(1, sh);
+                    outCanvas.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
+                    srcCanvas = outCanvas;
+                }
+                var dataUrl = srcCanvas.toDataURL('image/jpeg', 0.92);
+                var a = document.createElement('a');
+                a.href = dataUrl;
+                a.download = '机位快门_' + Date.now() + '.jpg';
+                a.click();
+            } catch (err) {
+                alert('当前图片源不支持截图导出（跨域限制）。可换本地图片再试。');
+            }
+        }
+
+        // ======== 删除 / 清空 / 导出 ========
+
+        function deleteMarker(id) {
+            try { viewer.removeHotSpot(id); } catch(e) {}
+            markers = markers.filter(function(m) { return m.id !== id; });
+            if (selectedId === id) deselectMarker();
+            updatePseudoMap();
+            if (currentMode === 'shoot') updatePreview();
+        }
+
+        function clearAll() {
+            if (!confirm('清空所有标记？')) return;
+            markers.forEach(function(m) { try { viewer.removeHotSpot(m.id); } catch(e) {} });
+            markers = [];
+            deselectMarker();
+            updatePseudoMap();
+            if (currentMode === 'shoot') updatePreview();
+        }
+
+        function exportData() {
+            var exported = markers.map(function(m) {
+                var item = Object.assign({}, m);
+                if (m.type === 'camera') {
+                    var dist = typeof m.dist === 'number' ? m.dist : 30;
+                    var yawRad = (m.yaw || 0) * Math.PI / 180;
+                    item.pseudo3d = {
+                        distance: dist,
+                        x: Number((Math.sin(yawRad) * dist).toFixed(3)),
+                        y: 0,
+                        z: Number((-Math.cos(yawRad) * dist).toFixed(3)),
+                        look_yaw: Number((((typeof m.aimYaw === 'number' ? m.aimYaw : m.yaw) || 0)).toFixed(3)),
+                        look_pitch: Number((((typeof m.aimPitch === 'number' ? m.aimPitch : m.pitch) || 0)).toFixed(3)),
+                        focal: Number((m.focal || 50).toFixed(3))
+                    };
+                }
+                return item;
+            });
+            var data = { markers: exported, time: new Date().toISOString() };
+            var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = '布置方案_' + Date.now() + '.json';
+            a.click();
+        }
+
+        window.handlePanoCallbackPayload = handlePanoCallbackPayload;
+
+        var compareSliderEl = document.getElementById('compareSlider');
+        if (compareSliderEl) {
+            compareSliderEl.addEventListener('input', function(e) {
+                var v = Number(e.target.value || 50);
+                var after = document.getElementById('compareAfter');
+                var divider = document.getElementById('compareDivider');
+                if (after) {
+                    var right = 100 - v;
+                    var clipValue = 'inset(0 ' + right + '% 0 0)';
+                    after.style.clipPath = clipValue;
+                    after.style.webkitClipPath = clipValue;
+                }
+                if (divider) divider.style.left = v + '%';
+            });
+        }
+    </script>
+    <style>
+        @keyframes blink { 0%,100%{opacity:0.8} 50%{opacity:0.15} }
+    </style>
+</body>
+</html>
